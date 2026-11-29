@@ -41,9 +41,8 @@ function createWindow() {
   const winWidth = 460;
   const winHeight = 680;
 
-  // Initial placement at bottom right above taskbar
-  const posX = Math.max(0, screenWidth - winWidth - 25);
-  const posY = Math.max(0, screenHeight - winHeight - 25);
+  const posX = Math.max(0, screenWidth - winWidth);
+  const posY = Math.max(0, screenHeight - winHeight);
 
   mainWindow = new BrowserWindow({
     width: winWidth,
@@ -117,7 +116,7 @@ function resetGhostPosition() {
   const primaryDisplay = screen.getPrimaryDisplay();
   const { width, height } = primaryDisplay.workAreaSize;
   const [w, h] = mainWindow.getSize();
-  mainWindow.setPosition(Math.max(0, width - w - 25), Math.max(0, height - h - 25));
+  mainWindow.setPosition(Math.max(0, width - w), Math.max(0, height - h));
   if (!mainWindow.isVisible()) mainWindow.show();
 }
 
