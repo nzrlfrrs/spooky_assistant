@@ -947,6 +947,11 @@ api.onTaskReminder((r) => {
   loadTasks();
 });
 
+api.onSpotifyComment((data) => {
+  if (!data || !data.text || isRecording || mode !== 'compact') return;
+  showBubble(data.text, '🎧 SPOTIFY', 8500);
+});
+
 // ========================================================
 // NOTULENSI MEETING AI (Audio Capture, Live Wave & MoM)
 // ========================================================

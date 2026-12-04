@@ -5,6 +5,7 @@ const TaskManager = require('./taskManager');
 const AIEngine = require('./aiEngine');
 const ConfigManager = require('./configManager');
 const JarvisController = require('./jarvisController');
+const SpotifyWatcher = require('./spotifyWatcher');
 const { fetchGoogleCalendarEvents, buildGoogleCalendarAddUrl } = require('./calendarSync');
 
 // Prevent GPU cache lock contention
@@ -27,6 +28,7 @@ if (!gotSingleInstanceLock) {
 let mainWindow = null;
 let taskManager = null;
 let jarvis = null;
+let spotifyWatcher = null;
 let tray = null;
 let cursorPollInterval = null;
 let lastCursorKey = '';
@@ -108,6 +110,19 @@ function createWindow() {
     jarvis.startWakeListener();
   }
   applyAutoStart(!!cfg.autoStart);
+
+  spotifyWatcher = new SpotifyWatcher();
+  spotifyWatcher.on('comment-trigger', async (track) => {
+    if (!mainWindow || mainWindow.isDestroyed() || !mainWindow.isVisible()) return;
+    if (currentWindowMode !== 'compact') return;
+    try {
+      const text = await AIEngine.commentOnSong(track.artist, track.title);
+      if (text && mainWindow && !mainWindow.isDestroyed() && currentWindowMode === 'compact') {
+        mainWindow.webContents.send('spotify-comment', { text, track: track.key });
+      }
+    } catch {}
+  });
+  spotifyWatcher.start();
 
   // Tray setup
   try {
@@ -456,6 +471,7 @@ ipcMain.handle('jarvis-process-audio', async (event, { audioBase64, mimeType }) 
 
 ipcMain.on('jarvis-set-paused', (event, paused) => {
   if (jarvis) jarvis.setPaused(paused);
+  if (spotifyWatcher) spotifyWatcher.setPaused(paused);
 });
 
 ipcMain.handle('tts-synthesize', async (event, text) => {
@@ -526,6 +542,7 @@ app.whenReady().then(() => {
 
 app.on('window-all-closed', () => {
   if (jarvis) jarvis.stopWakeListener();
+  if (spotifyWatcher) spotifyWatcher.stop();
   if (process.platform !== 'darwin') {
     app.quit();
   }
@@ -535,4 +552,5 @@ app.on('will-quit', () => {
   if (cursorPollInterval) clearInterval(cursorPollInterval);
   globalShortcut.unregisterAll();
   if (jarvis) jarvis.stopWakeListener();
+  if (spotifyWatcher) spotifyWatcher.stop();
 });
