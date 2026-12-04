@@ -6,17 +6,17 @@ const NOTIFY_FLAGS = [
   'notified7d',
   'notified3d',
   'notified1d',
-  'notified2h',
-  'notified30m',
+  'notified3h',
+  'notified1h',
   'notifiedOverdue'
 ];
 
 const TIER_WINDOWS = [
   { key: 'notified7d', minMin: 4320, maxMin: 10080, label: 'H-7 (minggu depan)', priorities: ['critical'] },
   { key: 'notified3d', minMin: 1440, maxMin: 4320, label: 'H-3', priorities: ['high', 'critical'] },
-  { key: 'notified1d', minMin: 120, maxMin: 1440, label: 'besok (H-1)', priorities: ['medium', 'high', 'critical'] },
-  { key: 'notified2h', minMin: 30, maxMin: 120, label: '≤2 jam lagi', priorities: ['high', 'critical'] },
-  { key: 'notified30m', minMin: 0, maxMin: 30, label: '≤30 menit lagi', priorities: ['low', 'medium', 'high', 'critical'] }
+  { key: 'notified1d', minMin: 180, maxMin: 1440, label: 'besok (H-1)', priorities: ['low', 'medium', 'high', 'critical'] },
+  { key: 'notified3h', minMin: 60, maxMin: 180, label: '≤3 jam lagi', priorities: ['low', 'medium', 'high', 'critical'] },
+  { key: 'notified1h', minMin: 0, maxMin: 60, label: '≤1 jam lagi', priorities: ['medium', 'high', 'critical'] }
 ];
 
 function inferPriority(title = '', description = '') {
@@ -260,7 +260,7 @@ class TaskManager extends EventEmitter {
       totalCount += items.length;
       if (items.length === 1) {
         const { task, diffMinutes } = items[0];
-        const when = tier.key === 'notified30m' ? `${diffMinutes} menit lagi` : tier.label;
+        const when = tier.key === 'notified1h' ? `${diffMinutes} menit lagi` : tier.label;
         messages.push(`Tugas "${task.title}" deadline ${when}`);
       } else {
         messages.push(`${items.length} tugas ${tier.label} (${formatTitles(items.map((i) => i.task))})`);

@@ -770,10 +770,10 @@ let isEditSheetOpen = false;
 let editingPrio = 'medium';
 
 const PRIO_REMINDER_HINTS = {
-  low: 'Pengingat: H-30 menit',
-  medium: 'Pengingat: H-1 & H-30 menit',
-  high: 'Pengingat: H-3, H-1, H-2 jam, & H-30 menit',
-  critical: 'Pengingat: H-7, H-3, H-1, H-2 jam, & H-30 menit'
+  low: 'Pengingat: H-1 & H-3 jam',
+  medium: 'Pengingat: H-1, H-3 jam, & H-1 jam',
+  high: 'Pengingat: H-3, H-1, H-3 jam, & H-1 jam',
+  critical: 'Pengingat: H-7, H-3, H-1, H-3 jam, & H-1 jam'
 };
 
 function setEditPrio(prio) {
