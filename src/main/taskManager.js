@@ -79,7 +79,7 @@ class TaskManager extends EventEmitter {
 
   addTask(taskData) {
     const newTask = {
-      id: 'task-' + Date.now(),
+      id: `task-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       title: taskData.title || 'Tugas Baru',
       description: typeof taskData.description === 'string' ? taskData.description.trim() : '',
       date: taskData.date || ymd(new Date()),
@@ -154,14 +154,18 @@ class TaskManager extends EventEmitter {
         prev && prev.description && prev.description.trim() !== 'This is an event reminder'
           ? prev.description
           : '';
+      const nextTime = ev.time || '09:00';
+      const scheduleChanged = prev ? prev.date !== ev.date || (prev.time || '09:00') !== nextTime : false;
       return {
         id: prev ? prev.id : 'gcal-' + Buffer.from(ev.gcalUid).toString('base64').replace(/[^a-zA-Z0-9]/g, '').slice(0, 14),
         title: ev.title,
         description: ev.description || prevDesc,
         date: ev.date,
-        time: ev.time || '09:00',
+        time: nextTime,
         priority: prev ? prev.priority : 'medium',
         completed: prev ? !!prev.completed : false,
+        notified30m: prev && !scheduleChanged ? !!prev.notified30m : false,
+        notifiedOverdue: prev && !scheduleChanged ? !!prev.notifiedOverdue : false,
         fromGCal: true,
         gcalUid: ev.gcalUid,
         createdAt: prev ? prev.createdAt : new Date().toISOString()
