@@ -2,7 +2,7 @@
 
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-6d28d9?style=flat-square)
 ![Electron](https://img.shields.io/badge/built%20with-Electron-47848f?style=flat-square)
-![License](https://img.shields.io/badge/license-MIT-334155?style=flat-square)
+![License](https://img.shields.io/badge/license-Personal%20Use%20Only-e11d48?style=flat-square)
 
 A tiny floating ghost that lives on your Windows desktop. It stays out of your way when you're working, tracks your deadlines, records classes and meetings, reacts to whatever you're playing on Spotify, and naps on the nearest edge of your screen when idle.
 
@@ -101,4 +101,5 @@ src/
 
 ## License
 
-MIT
+**Personal Use Only** (Non-Commercial, No-Derivatives) — Copyright © 2026 **nzrlfrrs**.  
+You are welcome to clone and run Spooky Assistant for personal use, but commercial use, modification for redistribution, or re-uploading without written permission is strictly prohibited. See [LICENSE](./LICENSE) for full terms.
