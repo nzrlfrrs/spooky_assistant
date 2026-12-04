@@ -1,4 +1,11 @@
 const ConfigManager = require('./configManager');
+let MsEdgeTTS = null;
+let EDGE_OUTPUT_FORMAT = null;
+try {
+  const edgeMod = require('msedge-tts');
+  MsEdgeTTS = edgeMod.MsEdgeTTS;
+  EDGE_OUTPUT_FORMAT = edgeMod.OUTPUT_FORMAT;
+} catch {}
 
 const GEMINI_MODELS = [
   'gemini-3.1-flash-lite',
@@ -596,7 +603,35 @@ Format JSON wajib:
     return { intent: 'chat', target: '', transcript: '', reply: 'Maaf, tadi suaranya kurang jelas. Boleh ulangi lagi? 👻' };
   }
 
-  // Neural Cute TTS via Gemini TTS (suara imut bahasa Indonesia natural)
+  static async synthesizeEdgeNeuralVoice(clean, isEn = false) {
+    if (!MsEdgeTTS || !EDGE_OUTPUT_FORMAT || !clean) return null;
+    try {
+      const tts = new MsEdgeTTS();
+      const voice = isEn ? 'en-US-AnaNeural' : 'id-ID-GadisNeural';
+      await tts.setMetadata(voice, EDGE_OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+      const { audioStream } = tts.toStream(clean, { pitch: '+10%', rate: '+6%' });
+      const chunks = [];
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('Edge TTS timeout')), 12000);
+        audioStream.on('data', (c) => chunks.push(c));
+        audioStream.on('end', () => {
+          clearTimeout(timer);
+          resolve();
+        });
+        audioStream.on('error', (e) => {
+          clearTimeout(timer);
+          reject(e);
+        });
+      });
+      const buf = Buffer.concat(chunks);
+      if (!buf.length) return null;
+      return { data: buf.toString('base64'), mimeType: 'audio/mpeg' };
+    } catch (err) {
+      console.warn('[AIEngine] Edge Neural TTS failed:', err.message);
+      return null;
+    }
+  }
+
   static async synthesizeCuteVoice(text) {
     const config = ConfigManager.getConfig();
     const apiKey = config.geminiApiKey ? config.geminiApiKey.trim() : '';
@@ -604,53 +639,71 @@ Format JSON wajib:
       .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
       .replace(/[*_`#]/g, '')
       .trim();
-    if (!apiKey || !clean) return null;
+    if (!clean) return null;
 
-    if (!AIEngine._ttsCache) AIEngine._ttsCache = new Map();
-    if (AIEngine._ttsCache.has(clean)) return AIEngine._ttsCache.get(clean);
-
-    const ttsModels = ['gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts'];
     const en = ConfigManager.getLanguage() === 'en';
-    const prompt = en
-      ? `Say the following sentence in a super cute, cheerful, soft animated little ghost voice. Say ONLY this sentence without adding anything:\n"${clean}"`
-      : `Ucapkan kalimat berikut dengan suara yang sangat imut, ceria, lembut, dan menggemaskan seperti karakter hantu kecil animasi yang ramah. Ucapkan hanya kalimat ini saja tanpa tambahan apa pun:\n"${clean}"`;
+    const cacheKey = `${en ? 'en' : 'id'}:${clean}`;
+    if (!AIEngine._ttsCache) AIEngine._ttsCache = new Map();
+    if (AIEngine._ttsCache.has(cacheKey)) return AIEngine._ttsCache.get(cacheKey);
 
-    for (const model of ttsModels) {
-      try {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
-        const body = {
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: {
-            temperature: 0.35,
-            responseModalities: ['AUDIO'],
-            speechConfig: {
-              voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Leda' } }
+    const saveCache = (result) => {
+      if (AIEngine._ttsCache.size >= 40) {
+        const firstKey = AIEngine._ttsCache.keys().next().value;
+        AIEngine._ttsCache.delete(firstKey);
+      }
+      AIEngine._ttsCache.set(cacheKey, result);
+      return result;
+    };
+
+    const inGeminiCooldown = AIEngine._geminiTtsCooldownUntil && Date.now() < AIEngine._geminiTtsCooldownUntil;
+    if (apiKey && !inGeminiCooldown) {
+      const ttsModels = ['gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts'];
+      const prompt = en
+        ? `Say the following sentence in a super cute, cheerful, soft animated little ghost voice. Say ONLY this sentence without adding anything:\n"${clean}"`
+        : `Ucapkan kalimat berikut dengan suara yang sangat imut, ceria, lembut, dan menggemaskan seperti karakter hantu kecil animasi yang ramah. Ucapkan hanya kalimat ini saja tanpa tambahan apa pun:\n"${clean}"`;
+
+      let hitQuota = false;
+      for (const model of ttsModels) {
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+          const body = {
+            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+            generationConfig: {
+              temperature: 0.35,
+              responseModalities: ['AUDIO'],
+              speechConfig: {
+                voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Leda' } }
+              }
+            }
+          };
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+            signal: AbortSignal.timeout(16000)
+          });
+          if (res.status === 429) {
+            hitQuota = true;
+            continue;
+          }
+          if (res.ok) {
+            const data = await res.json();
+            const inline = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+            if (inline && inline.data) {
+              return saveCache({ data: inline.data, mimeType: inline.mimeType || 'audio/l16; rate=24000' });
             }
           }
-        };
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
-          signal: AbortSignal.timeout(16000)
-        });
-        if (res.ok) {
-          const data = await res.json();
-          const inline = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-          if (inline && inline.data) {
-            const result = { data: inline.data, mimeType: inline.mimeType || 'audio/l16; rate=24000' };
-            if (AIEngine._ttsCache.size >= 30) {
-              const firstKey = AIEngine._ttsCache.keys().next().value;
-              AIEngine._ttsCache.delete(firstKey);
-            }
-            AIEngine._ttsCache.set(clean, result);
-            return result;
-          }
+        } catch (err) {
+          console.warn(`[AIEngine] TTS failed on ${model}:`, err.message);
         }
-      } catch (err) {
-        console.warn(`[AIEngine] TTS failed on ${model}:`, err.message);
+      }
+      if (hitQuota) {
+        AIEngine._geminiTtsCooldownUntil = Date.now() + 10 * 60 * 1000;
       }
     }
+
+    const edgeAudio = await AIEngine.synthesizeEdgeNeuralVoice(clean, en);
+    if (edgeAudio) return saveCache(edgeAudio);
     return null;
   }
 
