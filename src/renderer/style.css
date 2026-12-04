@@ -59,11 +59,80 @@ html, body {
 
 .ghost-character-drag.idle-peek {
   transform: translate(96px, 12px) scale(0.84);
-  opacity: 0.45;
+  opacity: 0.52;
 }
 
 .ghost-character-drag.idle-peek .ghost-eye {
-  transform: scaleY(0.55) !important;
+  height: 11px;
+  margin-top: 6px;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0 0 50% 50%;
+  border-bottom: 3.5px solid #1e1635;
+  transform: none !important;
+}
+
+.ghost-character-drag.idle-peek .sparkle {
+  opacity: 0;
+}
+
+.sleep-zzz {
+  position: absolute;
+  top: 6px;
+  left: -14px;
+  width: 44px;
+  height: 44px;
+  pointer-events: none;
+  z-index: 8;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+
+.ghost-character-drag.idle-peek .sleep-zzz {
+  opacity: 1;
+}
+
+.sleep-z {
+  position: absolute;
+  bottom: 0;
+  right: 4px;
+  font-family: "Comic Sans MS", "Segoe UI", sans-serif;
+  font-weight: 800;
+  color: #ddd6fe;
+  text-shadow: 0 0 8px rgba(167, 139, 250, 0.9), 0 2px 4px rgba(15, 10, 30, 0.8);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sleep-z.z1 { font-size: 12px; }
+.sleep-z.z2 { font-size: 15px; }
+.sleep-z.z3 { font-size: 19px; }
+
+.ghost-character-drag.idle-peek .sleep-z.z1 {
+  animation: zzz-float 2.8s ease-out infinite 0s;
+}
+.ghost-character-drag.idle-peek .sleep-z.z2 {
+  animation: zzz-float 2.8s ease-out infinite 0.9s;
+}
+.ghost-character-drag.idle-peek .sleep-z.z3 {
+  animation: zzz-float 2.8s ease-out infinite 1.8s;
+}
+
+@keyframes zzz-float {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.7) rotate(-8deg);
+  }
+  20% {
+    opacity: 0.95;
+  }
+  75% {
+    opacity: 0.7;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-22px, -34px) scale(1.15) rotate(-18deg);
+  }
 }
 
 .ghost-character-drag.idle-peek .ghost-floor-shadow,
