@@ -77,7 +77,8 @@ async function setIdlePeek(active) {
   }
   if (mode !== 'compact' || isMouseDown || isDragging) return;
   try {
-    const res = await api.snapToNearestEdge();
+    const isDockedLeft = $('appContainer').classList.contains('dock-left');
+    const res = await api.snapToNearestEdge(isDockedLeft);
     if (mode !== 'compact' || isMouseDown || isDragging || floatingBubble.style.display !== 'none') return;
     $('appContainer').classList.toggle('dock-left', res?.side === 'left');
   } catch {}

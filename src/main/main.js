@@ -128,10 +128,13 @@ function toggleWindowVisibility() {
 
 function resetGhostPosition() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
-  const primaryDisplay = screen.getPrimaryDisplay();
-  const { width, height } = primaryDisplay.workAreaSize;
-  const [w, h] = mainWindow.getSize();
-  mainWindow.setPosition(Math.max(0, width - w), Math.max(0, height - h));
+  const wa = screen.getPrimaryDisplay().workArea;
+  mainWindow.setBounds({
+    x: Math.round(wa.x + wa.width - 460),
+    y: Math.round(wa.y + wa.height - 680),
+    width: 460,
+    height: 680
+  });
   mainWindow.webContents.send('dock-side', 'right');
   if (!mainWindow.isVisible()) mainWindow.show();
 }
@@ -219,19 +222,26 @@ ipcMain.on('set-window-pos', (event, { x, y }) => {
   }
 });
 
-ipcMain.handle('snap-to-nearest-edge', async () => {
+ipcMain.handle('snap-to-nearest-edge', async (event, isDockedLeft = false) => {
   if (!mainWindow || mainWindow.isDestroyed()) return { side: 'right' };
+  const WIN_W = 460;
+  const WIN_H = 680;
   const bounds = mainWindow.getBounds();
-  const display = screen.getDisplayMatching(bounds);
+  const ghostCenterX = isDockedLeft ? bounds.x + 88 : bounds.x + WIN_W - 88;
+  const ghostCenterY = bounds.y + WIN_H - 90;
+  const display = screen.getDisplayNearestPoint({
+    x: Math.round(ghostCenterX),
+    y: Math.round(ghostCenterY)
+  });
   const wa = display.workArea;
-  const centerX = bounds.x + bounds.width / 2;
-  const side = centerX < wa.x + wa.width / 2 ? 'left' : 'right';
-  const targetX = side === 'left' ? wa.x : wa.x + wa.width - bounds.width;
+  const side = ghostCenterX < wa.x + wa.width / 2 ? 'left' : 'right';
+  const targetX = Math.round(side === 'left' ? wa.x : wa.x + wa.width - WIN_W);
   const startX = bounds.x;
-  const targetY = Math.max(wa.y, Math.min(bounds.y, wa.y + wa.height - bounds.height));
+  const startY = bounds.y;
+  const targetY = Math.round(Math.max(wa.y, Math.min(startY, wa.y + wa.height - WIN_H)));
 
-  if (Math.abs(targetX - startX) <= 2 && Math.abs(targetY - bounds.y) <= 2) {
-    mainWindow.setPosition(Math.round(targetX), Math.round(targetY));
+  if (Math.abs(targetX - startX) <= 2 && Math.abs(targetY - startY) <= 2) {
+    mainWindow.setBounds({ x: targetX, y: targetY, width: WIN_W, height: WIN_H });
     return { side };
   }
 
@@ -240,10 +250,11 @@ ipcMain.handle('snap-to-nearest-edge', async () => {
     if (!mainWindow || mainWindow.isDestroyed()) break;
     const t = 1 - Math.pow(1 - i / steps, 3);
     const nx = Math.round(startX + (targetX - startX) * t);
-    const ny = Math.round(bounds.y + (targetY - bounds.y) * t);
-    mainWindow.setPosition(nx, ny);
+    const ny = Math.round(startY + (targetY - startY) * t);
+    mainWindow.setBounds({ x: nx, y: ny, width: WIN_W, height: WIN_H });
     await new Promise((r) => setTimeout(r, 16));
   }
+  mainWindow.setBounds({ x: targetX, y: targetY, width: WIN_W, height: WIN_H });
   return { side };
 });
 
@@ -491,6 +502,8 @@ ipcMain.handle('get-version', () => {
 app.whenReady().then(() => {
   createWindow();
   startGlobalCursorTracker();
+  screen.on('display-metrics-changed', () => resetGhostPosition());
+  screen.on('display-removed', () => resetGhostPosition());
 
   // Shortcut cadangan global: Ctrl+Shift+S untuk langsung panggil Jarvis dari app mana saja
   globalShortcut.register('CommandOrControl+Shift+S', () => {
