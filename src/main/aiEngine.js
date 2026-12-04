@@ -271,6 +271,7 @@ ATURAN WAJIB:
 - DILARANG menulis gaya narasi pengamat seperti "Rapat ini membahas...", "Pembicara menekankan...", "Diskusi ini bertujuan...".
 - Langsung tulis FAKTA, KEPUTUSAN, ATURAN, ANGKA, NAMA FITUR, ALUR KONKRET, atau MASALAH SPESIFIK yang benar-benar disebut di transkrip.
 - DILARANG mengisi poin dengan definisi umum/teori buku teks yang tidak disebut secara spesifik.
+- Jika pembicaraan adalah demo aplikasi/review/bimbingan, SETIAP saran, kritik, atau permintaan revisi WAJIB dipecah menjadi 1 item terpisah di "actionItems" lengkap dengan nama fitur/halaman/komponen spesifik yang direvisi (DILARANG menggabungkan beberapa revisi jadi 1 kalimat umum).
 - Jika suatu bagian memang tidak ada di transkrip (misal tidak ada action item), kembalikan array kosong [].
 
 Transkrip Rapat:
@@ -379,6 +380,7 @@ ATURAN WAJIB:
 - DILARANG memakai pembuka meta-narasi seperti "Rapat ini membahas...", "Pembicara menjelaskan...", "Diskusi ini bertujuan...".
 - Langsung tulis fakta, keputusan, syarat, nama fitur, alur, angka, atau contoh kasus konkret yang benar-benar diucapkan.
 - DILARANG menulis definisi umum atau teori generik yang tidak spesifik pada kasus di audio.
+- Jika audio berisi demo aplikasi/review/bimbingan, SETIAP saran, kritik, atau permintaan revisi WAJIB dipecah menjadi 1 item terpisah di "actionItems" lengkap dengan nama fitur/halaman/komponen yang diminta direvisi (jangan digabung).
 - Jika tidak ada action item yang disebut, kembalikan actionItems: [].
 
 Hasilkan JSON dengan struktur persis berikut:
@@ -670,7 +672,7 @@ Analisis seluruh bahan berikut (audio, tangkapan layar slide/kode jika ada, dan/
 ATURAN KERAS (WAJIB PATUHI):
 1. DILARANG memakai gaya esai/pengamat seperti "Materi ini membahas tentang...", "Dosen menekankan bahwa...", "Sesi ini bertujuan...". Langsung tulis poin faktual, aturan, contoh kasus, atau arahan teknisnya.
 2. DILARANG menulis definisi kamus/buku teks umum (contoh buruk: "Workflow: Urutan langkah-langkah..."). Semua isi "concepts" WAJIB berupa detail spesifik, syarat, pengecualian, alur nyata, atau contoh kasus yang benar-benar disebut di sesi ini (misal: platform apa, peran siapa, komponen apa yang wajib masuk).
-3. Jangan memaksakan semuanya jadi "materi teori" — jika sesinya adalah arahan tugas/review proyek/diskusi teknis, catat persis arahan dan ketentuannya.
+3. Jangan memaksakan semuanya jadi "materi teori" — jika sesinya adalah arahan tugas/demo aplikasi/review proyek, catat persis ketentuannya, dan pecah SETIAP saran/revisi dosen menjadi 1 item terpisah di "assignments" lengkap dengan nama fitur/halaman yang harus direvisi (jangan digabung).
 4. Field "codeAndSlides" HANYA diisi jika ada tangkapan layar slide/kode atau potongan kode eksplisit yang dibahas. Jika tidak ada slide/kode (${hasSlides ? 'ada slide terlampir' : 'TIDAK ada slide terlampir'}), kembalikan array kosong [].
 5. Pertanyaan "quiz" WAJIB berbasis skenario/ketentuan spesifik yang dibahas di sesi ini, bukan pertanyaan teori umum.
 ${transcript ? `\nCatatan/Transkrip Teks:\n"""\n${transcript}\n"""` : ''}
