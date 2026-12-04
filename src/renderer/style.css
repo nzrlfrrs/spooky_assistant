@@ -685,6 +685,7 @@ body.mode-expanded .floating-bubble {
 }
 .task-card.urgency-overdue { --accent: var(--danger); }
 .task-card.urgency-soon { --accent: var(--warn); }
+.task-card.urgency-critical { --accent: #fb923c; }
 .task-card.urgency-high { --accent: #f472b6; }
 .task-card.urgency-medium { --accent: var(--violet); }
 .task-card.urgency-low { --accent: #60a5fa; }
@@ -1325,6 +1326,12 @@ body.mode-expanded .floating-bubble {
   border-color: #f472b6;
   color: #fbcfe8;
   box-shadow: 0 0 12px rgba(244, 114, 182, 0.35);
+}
+.prio-pill.active[data-prio="critical"] {
+  background: rgba(251, 146, 60, 0.24);
+  border-color: #fb923c;
+  color: #ffedd5;
+  box-shadow: 0 0 12px rgba(251, 146, 60, 0.4);
 }
 .edit-sheet-actions {
   display: flex;
