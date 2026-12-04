@@ -8,3 +8,4 @@ config.json
 tasks.json
 notulensi/
 catatan_kelas/
+tts_cache/
