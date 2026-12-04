@@ -14,8 +14,8 @@
     "voice-assistant",
     "electron"
   ],
-  "author": "Spooky Assistant",
-  "license": "MIT",
+  "author": "nzrlfrrs",
+  "license": "UNLICENSED",
   "devDependencies": {
     "electron": "^44.8.0"
   }
