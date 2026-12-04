@@ -1928,7 +1928,59 @@ window.spooky = {
   }
 };
 
-// ---------- Init ----------
+function pickOpeningGreeting() {
+  const h = new Date().getHours();
+  const pools = {
+    morning: [
+      'Pagi! Siap beresin hari ini bareng aku? 👻✨',
+      'Halo pagi~ udah ngopi apa langsung gas nugas nih? 👻',
+      'Pagi yang cerah! Yuk cek ada agenda apa hari ini ✨',
+      'Spooky hadir! Semangat mulai harinya ya 👻💜',
+      'Bangun, bangun~ aku udah standby di pojok layar nih 👻'
+    ],
+    noon: [
+      'Siang! Jangan lupa makan dulu biar tetap fokus ya 👻✨',
+      'Yo! Aku udah standby nih, lagi sibuk apa hari ini? 👻',
+      'Halo siang~ butuh ditemenin nugas atau catat rapat? 👻💜',
+      'Tetap semangat siang-siang gini, ada yang bisa kubantu? ✨',
+      'Spooky melapor hadir! Mau lanjutin kerjaan apa nih? 👻'
+    ],
+    afternoon: [
+      'Sore~ lagi fokus ngebut apa lagi santai nih? 👻✨',
+      'Halo sore! Gimana progres hari ini, aman terkendali? 👻',
+      'Sore gini enaknya nyicil tugas biar malam bebas 👻💜',
+      'Yo, Spooky udah nongol! Ada kelas atau rapat sore ini? ✨',
+      'Semangat sore! Panggil aja kalau butuh bantuan ya 👻'
+    ],
+    night: [
+      'Malem~ mau lanjut nugas atau santai dulu nih? 👻✨',
+      'Halo malem! Aku siap nemenin di pojok layar ya 👻💜',
+      'Malem! Yuk cek bentar, ada deadline besok nggak nih? 👻',
+      'Santai aja, aku temenin kok malem ini ✨',
+      'Yo malem~ butuh dicatetin sesuatu atau ngobrol bentar? 👻'
+    ],
+    late: [
+      'Woi masih melek aja, jangan begadang kelamaan ya 👻🌙',
+      'Duh udah larut nih, kalau udah selesai langsung istirahat ya 👻',
+      'Lembur lagi? Aku temenin deh, tapi jangan lupa tidur 🌙✨',
+      'Hantu aja udah ngantuk lho, kamu masih kuat lanjut? 👻',
+      'Pelan-pelan aja malam ini, kesehatan tetap nomor satu ya 💜🌙'
+    ]
+  };
+  const slot =
+    h >= 5 && h < 11 ? 'morning'
+      : h >= 11 && h < 15 ? 'noon'
+        : h >= 15 && h < 19 ? 'afternoon'
+          : h >= 19 && h < 23 ? 'night'
+            : 'late';
+  const list = pools[slot];
+  const last = localStorage.getItem('spooky_last_greeting') || '';
+  const candidates = list.filter((g) => g !== last);
+  const picked = candidates[Math.floor(Math.random() * candidates.length)] || list[0];
+  try { localStorage.setItem('spooky_last_greeting', picked); } catch {}
+  return picked;
+}
+
 setMode('compact');
 loadTasks();
-setTimeout(() => showSpokenBubble('Halo! Aku Spooky 👻 Klik aku untuk buka panel.', 'SPOOKY', 6000), 600);
+setTimeout(() => showSpokenBubble(pickOpeningGreeting(), 'SPOOKY', 6500), 600);
