@@ -13,6 +13,12 @@ contextBridge.exposeInMainWorld('ghostAPI', {
     ipcRenderer.on('expand-dashboard', sub);
     return () => ipcRenderer.removeListener('expand-dashboard', sub);
   },
+  showGhostContextMenu: (isPeeking) => ipcRenderer.send('ghost-context-menu', !!isPeeking),
+  onTogglePeek: (callback) => {
+    const sub = () => callback();
+    ipcRenderer.on('toggle-peek', sub);
+    return () => ipcRenderer.removeListener('toggle-peek', sub);
+  },
   closeApp: () => ipcRenderer.send('app-close'),
   minimizeApp: () => ipcRenderer.send('app-minimize'),
   getVersion: () => ipcRenderer.invoke('get-version'),
@@ -36,8 +42,12 @@ contextBridge.exposeInMainWorld('ghostAPI', {
   generateMeetingMoM: (transcript) => ipcRenderer.invoke('meeting-generate-mom', transcript),
   analyzeMeetingAudio: (audioBase64, mimeType) =>
     ipcRenderer.invoke('meeting-analyze-audio', { audioBase64, mimeType }),
-  saveMeetingFile: (markdown, filename) =>
-    ipcRenderer.invoke('meeting-save-file', { markdown, filename }),
+  saveMeetingFile: (markdown, filename, folder = 'notulensi') =>
+    ipcRenderer.invoke('meeting-save-file', { markdown, filename, folder }),
+  captureScreenSlide: () => ipcRenderer.invoke('capture-screen-slide'),
+  analyzeClassSession: (payload) => ipcRenderer.invoke('class-analyze-session', payload),
+  transcribeAudioChunk: (payload) => ipcRenderer.invoke('session-transcribe-chunk', payload),
+  explainClassNow: (contextText = '') => ipcRenderer.invoke('class-explain-now', contextText),
   openFilePath: (filePath) => ipcRenderer.invoke('open-file-path', filePath),
   showFileInFolder: (filePath) => ipcRenderer.invoke('show-file-in-folder', filePath),
 

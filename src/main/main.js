@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, screen, nativeImage, Tray, Menu, shell, globalShortcut } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, nativeImage, Tray, Menu, shell, globalShortcut, desktopCapturer } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const TaskManager = require('./taskManager');
@@ -41,9 +41,8 @@ function createWindow() {
   const winWidth = 460;
   const winHeight = 680;
 
-  // Initial placement at bottom right above taskbar
-  const posX = Math.max(0, screenWidth - winWidth - 25);
-  const posY = Math.max(0, screenHeight - winHeight - 25);
+  const posX = Math.max(0, screenWidth - winWidth);
+  const posY = Math.max(0, screenHeight - winHeight);
 
   mainWindow = new BrowserWindow({
     width: winWidth,
@@ -70,8 +69,16 @@ function createWindow() {
   taskManager = new TaskManager(path.join(__dirname, '../../tasks.json'));
   taskManager.on('reminder', (reminder) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
+      if (!mainWindow.isVisible()) mainWindow.show();
       mainWindow.webContents.send('task-reminder', reminder);
     }
+  });
+  mainWindow.webContents.once('did-finish-load', () => {
+    setTimeout(() => {
+      if (!taskManager) return;
+      const emitted = taskManager.checkDeadlines();
+      if (!emitted) taskManager.emitDailyBriefing();
+    }, 9000);
   });
 
   // Initialize Jarvis Hands-Free Wake Word Listener ("Spooky")
@@ -98,6 +105,21 @@ function createWindow() {
   }
 }
 
+function toggleWindowVisibility() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isVisible()) mainWindow.hide();
+  else mainWindow.show();
+}
+
+function resetGhostPosition() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const primaryDisplay = screen.getPrimaryDisplay();
+  const { width, height } = primaryDisplay.workAreaSize;
+  const [w, h] = mainWindow.getSize();
+  mainWindow.setPosition(Math.max(0, width - w), Math.max(0, height - h));
+  if (!mainWindow.isVisible()) mainWindow.show();
+}
+
 function updateTrayMenu() {
   if (!tray) return;
   const contextMenu = Menu.buildFromTemplate([
@@ -107,26 +129,49 @@ function updateTrayMenu() {
       label: 'Buka Dashboard',
       click: () => {
         if (mainWindow) {
+          if (!mainWindow.isVisible()) mainWindow.show();
           mainWindow.webContents.send('expand-dashboard');
         }
       }
     },
     {
+      label: 'Sembunyikan / Munculkan (Ctrl+Shift+H)',
+      click: () => toggleWindowVisibility()
+    },
+    {
       label: 'Posisikan ke Pojok Kanan Bawah',
-      click: () => {
-        if (mainWindow) {
-          const primaryDisplay = screen.getPrimaryDisplay();
-          const { width, height } = primaryDisplay.workAreaSize;
-          const [w, h] = mainWindow.getSize();
-          mainWindow.setPosition(Math.max(0, width - w - 25), Math.max(0, height - h - 25));
-        }
-      }
+      click: () => resetGhostPosition()
     },
     { type: 'separator' },
     { label: 'Keluar', click: () => app.quit() }
   ]);
   tray.setContextMenu(contextMenu);
 }
+
+ipcMain.on('ghost-context-menu', (event, isPeeking) => {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const menu = Menu.buildFromTemplate([
+    {
+      label: 'Buka Dashboard',
+      click: () => mainWindow.webContents.send('expand-dashboard')
+    },
+    {
+      label: isPeeking ? 'Munculkan Penuh' : 'Minggir ke Pinggir (Ngintip)',
+      click: () => mainWindow.webContents.send('toggle-peek')
+    },
+    {
+      label: 'Sembunyikan ke Tray (Ctrl+Shift+H)',
+      click: () => mainWindow.hide()
+    },
+    {
+      label: 'Posisikan ke Pojok Kanan Bawah',
+      click: () => resetGhostPosition()
+    },
+    { type: 'separator' },
+    { label: 'Keluar', click: () => app.quit() }
+  ]);
+  menu.popup({ window: mainWindow });
+});
 
 // Window movement handlers
 ipcMain.handle('get-window-pos', () => {
@@ -197,16 +242,62 @@ ipcMain.handle('meeting-analyze-audio', async (event, { audioBase64, mimeType })
   return await AIEngine.analyzeMeetingAudio(audioBase64, mimeType);
 });
 
-ipcMain.handle('meeting-save-file', (event, { markdown, filename }) => {
+ipcMain.handle('meeting-save-file', (event, { markdown, filename, folder = 'notulensi' }) => {
   try {
-    const dir = path.join(__dirname, '../../notulensi');
+    const safeFolder = folder === 'catatan_kelas' ? 'catatan_kelas' : 'notulensi';
+    const dir = path.join(__dirname, '../../', safeFolder);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    const safeName = (filename || `Notulensi_${Date.now()}.md`).replace(/[<>:"/\\|?*]/g, '_');
+    const safeName = (filename || `Catatan_${Date.now()}.md`).replace(/[<>:"/\\|?*]/g, '_');
     const fullPath = path.join(dir, safeName);
     fs.writeFileSync(fullPath, markdown, 'utf8');
     return { success: true, filePath: fullPath, fileName: safeName };
   } catch (err) {
     return { success: false, error: err.message };
+  }
+});
+
+async function capturePrimaryScreenJpeg() {
+  const sources = await desktopCapturer.getSources({
+    types: ['screen'],
+    thumbnailSize: { width: 1280, height: 720 }
+  });
+  if (!sources || !sources.length) return null;
+  const jpegBuf = sources[0].thumbnail.toJPEG(72);
+  return jpegBuf.toString('base64');
+}
+
+ipcMain.handle('capture-screen-slide', async () => {
+  try {
+    const data = await capturePrimaryScreenJpeg();
+    if (!data) return { success: false, error: 'Gagal menangkap layar.' };
+    const now = new Date();
+    const p = (n) => String(n).padStart(2, '0');
+    return {
+      success: true,
+      data,
+      time: `${p(now.getHours())}:${p(now.getMinutes())}:${p(now.getSeconds())}`
+    };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('class-analyze-session', async (event, payload) => {
+  return await AIEngine.analyzeClassSession(payload || {});
+});
+
+ipcMain.handle('session-transcribe-chunk', async (event, payload) => {
+  return await AIEngine.transcribeAudioChunk(payload || {});
+});
+
+ipcMain.handle('class-explain-now', async (event, contextText = '') => {
+  try {
+    const shot = await capturePrimaryScreenJpeg();
+    if (!shot) return { reply: 'Gagal menangkap layar kelas saat ini 👻' };
+    const reply = await AIEngine.explainScreenNow(shot, contextText);
+    return await attachTtsAudio({ reply });
+  } catch (err) {
+    return { reply: `Gagal menjelaskan layar: ${err.message}` };
   }
 });
 
@@ -249,24 +340,34 @@ function buildTaskSummary() {
   return taskSummary;
 }
 
+async function attachTtsAudio(res) {
+  const cfg = ConfigManager.getConfig();
+  if (res && res.reply && cfg.ttsEnabled !== false) {
+    try {
+      res.ttsAudio = await AIEngine.synthesizeCuteVoice(res.reply);
+    } catch {}
+  }
+  return res;
+}
+
 ipcMain.handle('ai-ask', async (event, payload) => {
   const query = typeof payload === 'string' ? payload : payload?.query || '';
   const history = typeof payload === 'object' && Array.isArray(payload?.history) ? payload.history : [];
 
-  // Cek apakah pesan berupa perintah Jarvis cepat (buka app/web/rekam/tugas)
   const cmd = AIEngine.detectQuickCommand(query);
   if (cmd) {
+    let result = { ...cmd };
     if (cmd.intent === 'open_app' || cmd.intent === 'open_url') {
       const execRes = JarvisController.executeSystemAction(cmd.intent, cmd.target);
       if (!execRes.ok && execRes.reason) {
-        return { reply: execRes.reason, intent: 'chat', target: '' };
+        result = { reply: execRes.reason, intent: 'chat', target: '' };
       }
     }
-    return cmd;
+    return await attachTtsAudio(result);
   }
 
   const text = await AIEngine.askAI(query, history, buildTaskSummary());
-  return { reply: text, intent: 'chat', target: '' };
+  return await attachTtsAudio({ reply: text, intent: 'chat', target: '' });
 });
 
 ipcMain.handle('jarvis-process-audio', async (event, { audioBase64, mimeType }) => {
@@ -277,14 +378,7 @@ ipcMain.handle('jarvis-process-audio', async (event, { audioBase64, mimeType }) 
       res.reply = execRes.reason;
     }
   }
-  // Siapkan audio TTS di backend sebelum kirim balasan agar teks & suara muncul bersamaan (0ms delay)
-  const cfg = ConfigManager.getConfig();
-  if (res && res.reply && cfg.ttsEnabled !== false) {
-    try {
-      res.ttsAudio = await AIEngine.synthesizeCuteVoice(res.reply);
-    } catch {}
-  }
-  return res;
+  return await attachTtsAudio(res);
 });
 
 ipcMain.on('jarvis-set-paused', (event, paused) => {
@@ -338,8 +432,13 @@ app.whenReady().then(() => {
   // Shortcut cadangan global: Ctrl+Shift+S untuk langsung panggil Jarvis dari app mana saja
   globalShortcut.register('CommandOrControl+Shift+S', () => {
     if (mainWindow && !mainWindow.isDestroyed()) {
+      if (!mainWindow.isVisible()) mainWindow.show();
       mainWindow.webContents.send('jarvis-wake', { raw: 'HOTKEY' });
     }
+  });
+
+  globalShortcut.register('CommandOrControl+Shift+H', () => {
+    toggleWindowVisibility();
   });
 
   app.on('activate', () => {

@@ -26,6 +26,9 @@ const tabIndicator = $('tabIndicator');
 // ---------- State ----------
 let mode = 'compact';
 let bubbleTimer = null;
+let idlePeekTimer = null;
+let isIdlePeeking = false;
+const IDLE_PEEK_MS = 10000;
 let isMouseDown = false;
 let isDragging = false;
 let dragStart = { x: 0, y: 0, winX: 0, winY: 0 };
@@ -66,25 +69,73 @@ function timeUsedPct(t) {
 }
 
 // ---------- Click-through window transparan ----------
+function setIdlePeek(active) {
+  isIdlePeeking = !!active;
+  ghostDragArea.classList.toggle('idle-peek', isIdlePeeking);
+}
+
+function scheduleIdlePeek() {
+  clearTimeout(idlePeekTimer);
+  if (mode !== 'compact' || isMouseDown || isDragging) return;
+  if (floatingBubble.style.display !== 'none') return;
+  idlePeekTimer = setTimeout(() => {
+    if (mode === 'compact' && !isMouseDown && !isDragging && floatingBubble.style.display === 'none') {
+      setIdlePeek(true);
+    }
+  }, IDLE_PEEK_MS);
+}
+
+function wakeFromIdlePeek() {
+  clearTimeout(idlePeekTimer);
+  if (isIdlePeeking) setIdlePeek(false);
+}
+
 [ghostDragArea, floatingBubble, dashboardDrawer].forEach((el) => {
-  el.addEventListener('mouseenter', () => api.setIgnoreMouseEvents(false));
+  el.addEventListener('mouseenter', () => {
+    api.setIgnoreMouseEvents(false);
+    wakeFromIdlePeek();
+  });
   el.addEventListener('mouseleave', () => {
-    if (!isMouseDown) api.setIgnoreMouseEvents(true, { forward: true });
+    if (!isMouseDown) {
+      api.setIgnoreMouseEvents(true, { forward: true });
+      scheduleIdlePeek();
+    }
   });
 });
 api.setIgnoreMouseEvents(true, { forward: true });
 
+ghostDragArea.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  api.showGhostContextMenu(isIdlePeeking);
+});
+api.onTogglePeek(() => {
+  if (isIdlePeeking) {
+    wakeFromIdlePeek();
+    scheduleIdlePeek();
+  } else if (mode === 'compact') {
+    clearTimeout(idlePeekTimer);
+    setIdlePeek(true);
+  }
+});
+
 // ---------- Bubble hantu ----------
 function showBubble(text, title = 'SPOOKY', ms = 6000) {
+  wakeFromIdlePeek();
   bubbleTitle.textContent = title;
   bubbleText.textContent = text;
   floatingBubble.style.display = 'block';
   clearTimeout(bubbleTimer);
   if (ms > 0) bubbleTimer = setTimeout(hideBubble, ms);
 }
+function showSpokenBubble(text, title = 'SPOOKY', ms = 6000) {
+  speakText(text, null, () => showBubble(text, title, ms));
+}
 function hideBubble() {
   floatingBubble.style.display = 'none';
-  if (mode === 'compact') api.setIgnoreMouseEvents(true, { forward: true });
+  if (mode === 'compact') {
+    api.setIgnoreMouseEvents(true, { forward: true });
+    scheduleIdlePeek();
+  }
 }
 $('closeBubbleBtn').addEventListener('click', (e) => { e.stopPropagation(); hideBubble(); });
 
@@ -96,12 +147,14 @@ function setMode(next) {
   dashboardDrawer.style.display = expanded ? 'flex' : 'none';
   api.setWindowMode(next);
   if (expanded) {
+    wakeFromIdlePeek();
     hideBubble();
     refreshHeader();
     loadTasks();
     requestAnimationFrame(moveIndicator);
   } else {
     api.setIgnoreMouseEvents(true, { forward: true });
+    scheduleIdlePeek();
   }
 }
 $('collapseDashBtn').addEventListener('click', () => setMode('compact'));
@@ -136,6 +189,8 @@ window.addEventListener('mouseup', (e) => {
   if (wasClick && ghostDragArea.contains(e.target)) {
     playPopSound();
     setMode(mode === 'compact' ? 'expanded' : 'compact');
+  } else if (mode === 'compact') {
+    scheduleIdlePeek();
   }
 });
 
@@ -300,7 +355,7 @@ function playPcmAudio(base64, mimeType = 'audio/l16; rate=24000') {
 }
 
 async function speakText(text, preloadedAudio = null, onStart = null) {
-  if (!ttsEnabled || !text) {
+  if (!ttsEnabled || !text || isRecording) {
     if (onStart) onStart();
     return;
   }
@@ -679,7 +734,8 @@ function renderTasks() {
             `Keren banget! Satu tugas beres~ ✨`,
             `Wuhu! Spooky bangga sama kamu! 💜`
           ];
-          toast(cheers[Math.floor(Math.random() * cheers.length)]);
+          const cheerMsg = cheers[Math.floor(Math.random() * cheers.length)];
+          speakText(cheerMsg, null, () => toast(cheerMsg));
         }
         renderAll();
       }
@@ -850,8 +906,10 @@ setInterval(() => { if (mode === 'expanded') { renderHero(); renderTasks(); } up
 // Pengingat dari backend
 api.onTaskReminder((r) => {
   playReminderSound();
+  const label = r.type === 'briefing' ? 'REKAP JADWAL' : 'PENGINGAT';
+  const duration = r.count > 1 || r.type === 'briefing' ? 14000 : 10000;
   speakText(r.message, null, () => {
-    if (mode === 'compact') showBubble(r.message, 'PENGINGAT', 10000);
+    if (mode === 'compact') showBubble(r.message, label, duration);
     else toast(r.message);
   });
   loadTasks();
@@ -860,9 +918,19 @@ api.onTaskReminder((r) => {
 // ========================================================
 // NOTULENSI MEETING AI (Audio Capture, Live Wave & MoM)
 // ========================================================
-let audioSourceMode = 'mic'; // 'mic' | 'both'
+const MAX_CLASS_SLIDES = 15;
+const CHUNK_DURATION_MS = 30 * 60 * 1000;
+let sessionMode = 'meeting';
+let audioSourceMode = 'mic';
+let capturedSlides = [];
+let lastSessionIsClass = false;
 let isRecording = false;
 let mediaRecorder = null;
+let recDestStream = null;
+let recMimeType = 'audio/webm';
+let recChunkTimer = null;
+let recChunkIndex = 0;
+let pendingChunkPromises = [];
 let audioChunks = [];
 let activeStreams = [];
 let recAudioCtx = null;
@@ -933,15 +1001,198 @@ function blobToBase64(blob) {
   });
 }
 
+function setAudioSourceMode(src) {
+  audioSourceMode = src === 'both' ? 'both' : 'mic';
+  document.querySelectorAll('#audioSourceRow .source-pill').forEach((b) =>
+    b.classList.toggle('active', b.dataset.source === audioSourceMode)
+  );
+}
+
+function renderSlideThumbs() {
+  const strip = $('slideThumbsStrip');
+  if (!strip) return;
+  strip.innerHTML = '';
+  if (sessionMode !== 'class' || !capturedSlides.length) {
+    strip.style.display = 'none';
+    return;
+  }
+  strip.style.display = 'flex';
+  capturedSlides.forEach((slide, idx) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'slide-thumb';
+    const img = document.createElement('img');
+    img.src = `data:image/jpeg;base64,${slide.data}`;
+    img.alt = `Slide ${idx + 1}`;
+    const timeEl = document.createElement('span');
+    timeEl.className = 'slide-thumb-time';
+    timeEl.textContent = slide.time || '';
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'slide-thumb-del';
+    delBtn.textContent = '×';
+    delBtn.addEventListener('click', () => {
+      capturedSlides.splice(idx, 1);
+      renderSlideThumbs();
+    });
+    wrap.append(img, timeEl, delBtn);
+    strip.appendChild(wrap);
+  });
+}
+
+function applySessionMode(modeName) {
+  sessionMode = modeName === 'class' ? 'class' : 'meeting';
+  const isClass = sessionMode === 'class';
+  document.querySelectorAll('#sessionModeRow .source-pill').forEach((b) =>
+    b.classList.toggle('active', b.dataset.mode === sessionMode)
+  );
+  $('classToolsRow').style.display = isClass ? 'flex' : 'none';
+  if (isClass && !isRecording) setAudioSourceMode('both');
+  if (!isRecording) {
+    $('btnRecLabel').textContent = isClass ? 'Mulai Rekam Kelas' : 'Mulai Rekam Meeting';
+  }
+  $('btnGenLabel').textContent = isClass ? 'Buat Catatan Kelas' : 'Buat Notulensi';
+  $('transcriptSectionLabel').textContent = isClass
+    ? 'Transkrip / catatan kuliah (otomatis dari audio / tempel teks)'
+    : 'Transkrip rapat (otomatis dari audio / tempel teks)';
+  $('transcriptInput').placeholder = isClass
+    ? 'Rekam suara dosen & tangkap slide/kode, lalu klik Stop untuk Catatan Kuliah + Quiz otomatis...'
+    : 'Rekam suara meeting lalu klik Stop untuk transkrip & notulensi otomatis, atau tempel teks rapatmu di sini...';
+  renderSlideThumbs();
+}
+
+document.querySelectorAll('#sessionModeRow .source-pill').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    if (isRecording) return;
+    applySessionMode(btn.dataset.mode);
+  });
+});
+
 document.querySelectorAll('#audioSourceRow .source-pill').forEach((btn) => {
   btn.addEventListener('click', () => {
     if (isRecording) return;
-    audioSourceMode = btn.dataset.source;
-    document.querySelectorAll('#audioSourceRow .source-pill').forEach((b) =>
-      b.classList.toggle('active', b === btn)
-    );
+    setAudioSourceMode(btn.dataset.source);
   });
 });
+
+$('btnCaptureSlide').addEventListener('click', async () => {
+  const btn = $('btnCaptureSlide');
+  btn.disabled = true;
+  try {
+    const res = await api.captureScreenSlide();
+    if (res && res.success && res.data) {
+      capturedSlides.push({ data: res.data, time: res.time });
+      const dropped = capturedSlides.length > MAX_CLASS_SLIDES;
+      if (dropped) capturedSlides = capturedSlides.slice(-MAX_CLASS_SLIDES);
+      renderSlideThumbs();
+      playPopSound();
+      toast(
+        dropped
+          ? `📸 Slide ditangkap (${MAX_CLASS_SLIDES}/${MAX_CLASS_SLIDES} — slide terlama digeser)`
+          : `📸 Slide/kode ditangkap (${capturedSlides.length}/${MAX_CLASS_SLIDES})`
+      );
+    } else {
+      toast(res?.error || 'Gagal menangkap layar.');
+    }
+  } catch {
+    toast('Gagal menangkap layar kelas.');
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$('btnExplainNow').addEventListener('click', async () => {
+  const btn = $('btnExplainNow');
+  btn.disabled = true;
+  btn.textContent = '⏳ Membaca layar...';
+  try {
+    const ctxText = $('transcriptInput').value.trim();
+    const res = await api.explainClassNow(ctxText);
+    const reply = res?.reply || 'Gagal menjelaskan layar saat ini.';
+    $('explainText').textContent = reply;
+    $('explainBox').style.display = 'flex';
+    $('explainBox').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    await speakText(reply, res?.ttsAudio || null);
+  } catch {
+    toast('Gagal menganalisis layar kelas.');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '❓ Jelasin Barusan';
+  }
+});
+
+$('btnCloseExplain').addEventListener('click', () => {
+  $('explainBox').style.display = 'none';
+});
+
+async function processBackgroundChunk(blob, mimeType, partNumber) {
+  if (!blob || !blob.size) return;
+  try {
+    toast(`💾 Mencatat audio Bagian ${partNumber} (30 mnt) di belakang layar...`);
+    const base64 = await blobToBase64(blob);
+    const res = await api.transcribeAudioChunk({
+      audioBase64: base64,
+      mimeType,
+      partNumber,
+      isClass: sessionMode === 'class'
+    });
+    if (res && res.success && res.text) {
+      const startMin = (partNumber - 1) * 30;
+      const endMin = partNumber * 30;
+      const block = `[Bagian ${partNumber} • ${startMin}–${endMin} mnt]\n${res.text}`;
+      const existing = $('transcriptInput').value.trim();
+      $('transcriptInput').value = existing ? `${existing}\n\n${block}` : block;
+      toast(`✅ Bagian ${partNumber} tersimpan di transkrip!`);
+    } else {
+      toast(`⚠️ Gagal mencatat Bagian ${partNumber}, rekaman tetap lanjut.`);
+    }
+  } catch {
+    toast(`⚠️ Gagal mengirim Bagian ${partNumber}, rekaman tetap lanjut.`);
+  }
+}
+
+function createChunkRecorder(stream, mimeType) {
+  const localChunks = [];
+  const rec = new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 32000 });
+  rec.ondataavailable = (e) => {
+    if (e.data && e.data.size > 0) localChunks.push(e.data);
+  };
+  rec.onstop = async () => {
+    const recordedMime = rec.mimeType || mimeType || 'audio/webm';
+    const blob = localChunks.length ? new Blob(localChunks, { type: recordedMime }) : null;
+    if (rec._isRotation) {
+      if (blob) {
+        const p = processBackgroundChunk(blob, recordedMime, rec._partNumber);
+        pendingChunkPromises.push(p);
+      }
+      return;
+    }
+    const hadPriorChunks = recChunkIndex > 0;
+    const inflight = pendingChunkPromises.slice();
+    pendingChunkPromises = [];
+    cleanupRecordingResources();
+    if (inflight.length) {
+      $('meetingStatusLabel').textContent = 'Menyelesaikan potongan audio...';
+      $('btnToggleRecord').disabled = true;
+      $('btnGenerateMoM').disabled = true;
+      await Promise.allSettled(inflight);
+    }
+    if (!blob && !hadPriorChunks) return;
+    await processRecordedAudio(blob, recordedMime, hadPriorChunks);
+  };
+  return rec;
+}
+
+function rotateRecordingChunk() {
+  if (!isRecording || !mediaRecorder || mediaRecorder.state !== 'recording' || !recDestStream) return;
+  recChunkIndex += 1;
+  const oldRec = mediaRecorder;
+  oldRec._isRotation = true;
+  oldRec._partNumber = recChunkIndex;
+  const nextRec = createChunkRecorder(recDestStream, recMimeType);
+  mediaRecorder = nextRec;
+  nextRec.start(1000);
+  oldRec.stop();
+}
 
 async function startMeetingRecording() {
   try {
@@ -977,23 +1228,14 @@ async function startMeetingRecording() {
       }
     }
 
-    const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+    recMimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
       ? 'audio/webm;codecs=opus'
       : 'audio/webm';
+    recDestStream = dest.stream;
+    recChunkIndex = 0;
+    pendingChunkPromises = [];
     audioChunks = [];
-    mediaRecorder = new MediaRecorder(dest.stream, { mimeType, audioBitsPerSecond: 32000 });
-
-    mediaRecorder.ondataavailable = (e) => {
-      if (e.data && e.data.size > 0) audioChunks.push(e.data);
-    };
-
-    mediaRecorder.onstop = async () => {
-      const recordedMime = mediaRecorder.mimeType || 'audio/webm';
-      cleanupRecordingResources();
-      if (!audioChunks.length) return;
-      const blob = new Blob(audioChunks, { type: recordedMime });
-      await processRecordedAudio(blob, recordedMime);
-    };
+    mediaRecorder = createChunkRecorder(recDestStream, recMimeType);
 
     mediaRecorder.start(1000);
     isRecording = true;
@@ -1005,13 +1247,14 @@ async function startMeetingRecording() {
     $('meetingStatusLabel').textContent = audioSourceMode === 'both' ? 'Merekam Sistem + Mic...' : 'Merekam Mikrofon...';
     $('btnToggleRecord').classList.add('recording');
     $('btnRecIcon').textContent = '⏹️';
-    $('btnRecLabel').textContent = 'Stop & Buat Notulensi';
+    $('btnRecLabel').textContent = sessionMode === 'class' ? 'Stop & Buat Catatan' : 'Stop & Buat Notulensi';
     $('btnGenerateMoM').disabled = true;
     window.spooky.setMeetingMode(true);
 
     recTimerInterval = setInterval(() => {
       $('meetingTimer').textContent = formatTimer(Date.now() - recStartMs);
     }, 500);
+    recChunkTimer = setInterval(rotateRecordingChunk, CHUNK_DURATION_MS);
     drawLiveWave();
   } catch (err) {
     cleanupRecordingResources();
@@ -1022,6 +1265,8 @@ async function startMeetingRecording() {
 function stopMeetingRecording() {
   if (!isRecording || !mediaRecorder) return;
   isRecording = false;
+  clearInterval(recChunkTimer);
+  recChunkTimer = null;
   playRecSound(false);
   $('meetingStatusLabel').textContent = 'Memproses audio...';
   $('btnToggleRecord').disabled = true;
@@ -1033,6 +1278,9 @@ function cleanupRecordingResources() {
   api.jarvisSetPaused(false);
   cancelAnimationFrame(waveRaf);
   clearInterval(recTimerInterval);
+  clearInterval(recChunkTimer);
+  recChunkTimer = null;
+  recDestStream = null;
   activeStreams.forEach((st) => st.getTracks().forEach((tr) => tr.stop()));
   activeStreams = [];
   if (recAudioCtx) {
@@ -1043,29 +1291,61 @@ function cleanupRecordingResources() {
   $('meetingBadge').classList.remove('recording');
   $('btnToggleRecord').classList.remove('recording');
   $('btnRecIcon').textContent = '🎙️';
-  $('btnRecLabel').textContent = 'Mulai Rekam Meeting';
+  $('btnRecLabel').textContent = sessionMode === 'class' ? 'Mulai Rekam Kelas' : 'Mulai Rekam Meeting';
   window.spooky.setMeetingMode(false);
   drawIdleWave();
 }
 
-async function processRecordedAudio(blob, mimeType) {
-  $('meetingStatusLabel').textContent = 'AI sedang menyusun notulensi...';
+async function processRecordedAudio(blob, mimeType, hadPriorChunks = false) {
+  const isClass = sessionMode === 'class';
+  $('meetingStatusLabel').textContent = isClass
+    ? 'AI sedang menyusun catatan kelas...'
+    : 'AI sedang menyusun notulensi...';
   $('btnGenerateMoM').disabled = true;
   $('btnToggleRecord').disabled = true;
-  toast('🎧 Spooky sedang mendengarkan rekaman & membuat MoM...');
+  toast(
+    isClass
+      ? '🎓 Spooky sedang merangkum suara dosen & slide layar...'
+      : '🎧 Spooky sedang mendengarkan rekaman & membuat MoM...'
+  );
   try {
-    const base64 = await blobToBase64(blob);
-    const result = await api.analyzeMeetingAudio(base64, mimeType);
+    const base64 = blob ? await blobToBase64(blob) : '';
+    let result;
+    if (isClass) {
+      result = await api.analyzeClassSession({
+        audioBase64: base64,
+        mimeType,
+        transcript: $('transcriptInput').value.trim(),
+        slides: capturedSlides
+      });
+    } else if (hadPriorChunks) {
+      if (base64) {
+        const lastPart = await api.transcribeAudioChunk({
+          audioBase64: base64,
+          mimeType,
+          partNumber: recChunkIndex + 1,
+          isClass: false
+        });
+        if (lastPart && lastPart.success && lastPart.text) {
+          const existing = $('transcriptInput').value.trim();
+          const block = `[Bagian ${recChunkIndex + 1} • Akhir]\n${lastPart.text}`;
+          $('transcriptInput').value = existing ? `${existing}\n\n${block}` : block;
+        }
+      }
+      result = await api.generateMeetingMoM($('transcriptInput').value.trim());
+    } else {
+      result = await api.analyzeMeetingAudio(base64, mimeType);
+    }
     if (result.transcript) {
       const existing = $('transcriptInput').value.trim();
       $('transcriptInput').value = existing
         ? `${existing}\n\n${result.transcript}`
         : result.transcript;
     }
-    renderMoM(result);
+    renderSessionOutput(result, isClass);
     if (!result.error) {
       ghostHappy();
-      toast('✨ Notulensi rapat berhasil dibuat!');
+      toast(isClass ? '🎓 Catatan kuliah & quiz berhasil dibuat!' : '✨ Notulensi rapat berhasil dibuat!');
     } else {
       toast(result.summary || 'Gagal menganalisis audio.');
     }
@@ -1079,55 +1359,99 @@ async function processRecordedAudio(blob, mimeType) {
 }
 
 async function generateMoMFromText() {
+  const isClass = sessionMode === 'class';
   const transcript = $('transcriptInput').value.trim();
-  if (!transcript) {
-    toast('Rekam suara atau tempel teks transkrip rapat dulu ya.');
+  if (!transcript && !(isClass && capturedSlides.length)) {
+    toast(
+      isClass
+        ? 'Rekam suara dosen, tangkap slide/kode, atau tempel catatan dulu ya.'
+        : 'Rekam suara atau tempel teks transkrip rapat dulu ya.'
+    );
     $('transcriptInput').focus();
     return;
   }
   const btn = $('btnGenerateMoM');
   btn.disabled = true;
-  btn.textContent = '⏳ Menyusun...';
+  $('btnGenLabel').textContent = 'Menyusun...';
   try {
-    const result = await api.generateMeetingMoM(transcript);
-    renderMoM(result);
-    ghostHappy();
-    toast('✨ Notulensi MoM siap dilihat!');
+    const result = isClass
+      ? await api.analyzeClassSession({ transcript, slides: capturedSlides })
+      : await api.generateMeetingMoM(transcript);
+    renderSessionOutput(result, isClass);
+    if (!result.error) {
+      ghostHappy();
+      toast(isClass ? '🎓 Catatan kuliah siap dibaca!' : '✨ Notulensi MoM siap dilihat!');
+    } else {
+      toast(result.summary || 'Gagal memproses sesi.');
+    }
   } catch (err) {
-    toast('Gagal membuat notulensi, coba lagi ya.');
+    toast(isClass ? 'Gagal membuat catatan kelas, coba lagi ya.' : 'Gagal membuat notulensi, coba lagi ya.');
   } finally {
     btn.disabled = false;
-    btn.innerHTML = '<span>⚡</span> Buat Notulensi';
+    $('btnGenLabel').textContent = sessionMode === 'class' ? 'Buat Catatan Kelas' : 'Buat Notulensi';
   }
 }
 
-function renderMoM(mom) {
-  lastMoM = mom;
+function renderSessionOutput(data, isClass = false) {
+  lastMoM = data;
+  lastSessionIsClass = isClass;
   $('momOutputCard').style.display = 'flex';
-  $('momSummary').textContent = mom.summary || '-';
+
+  $('momOutputTitle').textContent = isClass
+    ? `🎓 CATATAN SESI${data.title ? `: ${data.title}` : ''}`
+    : '📋 HASIL NOTULENSI (MoM)';
+  $('momSumHeading').textContent = isClass ? '📌 Inti Pembahasan' : '📌 Ringkasan';
+  $('momKpHeading').textContent = isClass ? '🎯 Poin Spesifik & Ketentuan' : '💡 Poin utama';
+  $('momAiHeading').textContent = isClass ? '✅ Tugas & Tindak Lanjut' : '✅ Action items';
+
+  const hasCodeNotes = isClass && Array.isArray(data.codeAndSlides) && data.codeAndSlides.length > 0;
+  $('momCodeBlock').style.display = hasCodeNotes ? 'flex' : 'none';
+  $('momQuizBlock').style.display = isClass ? 'flex' : 'none';
+  $('momSugBlock').style.display = isClass ? 'none' : 'flex';
+
+  $('momSummary').textContent = data.summary || '-';
 
   const kpList = $('momKeyPoints');
   kpList.innerHTML = '';
-  (mom.keyPoints || []).forEach((pt) => {
+  const kpSource = isClass ? (data.concepts || []) : (data.keyPoints || []);
+  kpSource.forEach((pt) => {
     const li = document.createElement('li');
     li.textContent = pt;
     kpList.appendChild(li);
   });
-  if (!kpList.children.length) kpList.innerHTML = '<li>Tidak ada poin utama tercatat.</li>';
+  if (!kpList.children.length) {
+    kpList.innerHTML = isClass
+      ? '<li>Tidak ada konsep utama tercatat.</li>'
+      : '<li>Tidak ada poin utama tercatat.</li>';
+  }
+
+  if (isClass) {
+    const codeList = $('momCodeList');
+    codeList.innerHTML = '';
+    (data.codeAndSlides || []).forEach((item) => {
+      const li = document.createElement('li');
+      li.textContent = item;
+      codeList.appendChild(li);
+    });
+    if (!codeList.children.length) {
+      codeList.innerHTML = '<li>Belum ada slide atau kode yang tertangkap.</li>';
+    }
+  }
 
   const aiList = $('momActionItems');
   aiList.innerHTML = '';
-  (mom.actionItems || []).forEach((item) => {
+  const aiSource = isClass ? (data.assignments || []) : (data.actionItems || []);
+  aiSource.forEach((item) => {
     const row = document.createElement('div');
     row.className = 'action-item-row';
     const taskText = typeof item === 'string' ? item : item.task;
-    const assignee = typeof item === 'object' && item.assignee ? item.assignee : 'Umum';
+    const assignee = typeof item === 'object' && item.assignee ? item.assignee : (isClass ? 'Tugas Kuliah' : 'Umum');
     const deadline = typeof item === 'object' && item.deadline ? item.deadline : '';
 
     row.innerHTML =
       `<div class="action-item-title">` +
         `<div class="ai-task-name"></div>` +
-        `<div class="action-item-meta">👤 ${assignee}${deadline ? ` • ⏰ ${deadline}` : ''}</div>` +
+        `<div class="action-item-meta">${isClass ? '📚' : '👤'} ${assignee}${deadline ? ` • ⏰ ${deadline}` : ''}</div>` +
       `</div>` +
       `<button type="button" class="btn-add-action">+ Jadwal</button>`;
     row.querySelector('.ai-task-name').textContent = taskText;
@@ -1157,67 +1481,120 @@ function renderMoM(mom) {
     aiList.appendChild(row);
   });
   if (!aiList.children.length) {
-    aiList.innerHTML = '<div class="mom-text">Tidak ada action item spesifik.</div>';
+    aiList.innerHTML = isClass
+      ? '<div class="mom-text">Tidak ada PR atau tugas kuliah yang disebutkan.</div>'
+      : '<div class="mom-text">Tidak ada action item spesifik.</div>';
   }
 
-  const sugList = $('momSuggestions');
-  sugList.innerHTML = '';
-  (mom.aiSuggestions || []).forEach((s) => {
-    const li = document.createElement('li');
-    li.textContent = s;
-    sugList.appendChild(li);
-  });
-  if (!sugList.children.length) sugList.innerHTML = '<li>Belum ada saran tambahan.</li>';
+  if (isClass) {
+    const quizList = $('momQuizList');
+    quizList.innerHTML = '';
+    (data.quiz || []).forEach((q, idx) => {
+      const card = document.createElement('div');
+      card.className = 'quiz-card';
+      const qEl = document.createElement('div');
+      qEl.className = 'quiz-q';
+      qEl.textContent = `${idx + 1}. ${q.question || ''}`;
+      const aEl = document.createElement('div');
+      aEl.className = 'quiz-a';
+      aEl.textContent = `Jawaban: ${q.answer || '-'}`;
+      card.append(qEl, aEl);
+      card.addEventListener('click', () => card.classList.toggle('revealed'));
+      quizList.appendChild(card);
+    });
+    if (!quizList.children.length) {
+      quizList.innerHTML = '<div class="mom-text">Belum ada latihan quiz untuk sesi ini.</div>';
+    }
+  } else {
+    const sugList = $('momSuggestions');
+    sugList.innerHTML = '';
+    (data.aiSuggestions || []).forEach((s) => {
+      const li = document.createElement('li');
+      li.textContent = s;
+      sugList.appendChild(li);
+    });
+    if (!sugList.children.length) sugList.innerHTML = '<li>Belum ada saran tambahan.</li>';
+  }
 
-  autoSaveMoMFile(mom);
+  autoSaveMoMFile(data, isClass);
   $('momOutputCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
 let lastMoMFilePath = null;
 
-function buildMoMMarkdown(mom, transcriptText = '') {
+function buildMoMMarkdown(data, transcriptText = '', isClass = false) {
   const now = new Date();
   const stamp = now.toLocaleString('id-ID', { dateStyle: 'full', timeStyle: 'short' });
-  const lines = [
-    '# Notulensi Meeting (Spooky AI)',
-    `> Dicatat pada: ${stamp}`,
-    '',
-    '## Ringkasan',
-    mom.summary || '-',
-    '',
-    '## Poin Utama',
-    ...((mom.keyPoints || []).length ? mom.keyPoints.map((p) => `- ${p}`) : ['- (Tidak ada poin utama)']),
-    '',
-    '## Action Items',
-    ...((mom.actionItems || []).length
-      ? mom.actionItems.map((a) =>
-          typeof a === 'string'
-            ? `- [ ] ${a}`
-            : `- [ ] ${a.task} (PIC: ${a.assignee || 'Umum'}${a.deadline ? `, Deadline: ${a.deadline}` : ''})`
-        )
-      : ['- (Tidak ada action item)']),
-    '',
-    '## Saran & Tindak Lanjut AI',
-    ...((mom.aiSuggestions || []).length ? mom.aiSuggestions.map((s) => `- ${s}`) : ['- (Belum ada saran)'])
-  ];
-  const fullTranscript = (mom.transcript || transcriptText || '').trim();
+  const lines = isClass
+    ? [
+        `# Catatan Sesi: ${data.title || 'Sesi Kuliah'} (Spooky AI)`,
+        `> Dicatat pada: ${stamp}`,
+        '',
+        '## Inti Pembahasan',
+        data.summary || '-',
+        '',
+        '## Poin Spesifik & Ketentuan',
+        ...((data.concepts || []).length ? data.concepts.map((c) => `- ${c}`) : ['- (Tidak ada poin tercatat)']),
+        ...((data.codeAndSlides || []).length
+          ? ['', '## Penjelasan Kode & Slide Layar', ...data.codeAndSlides.map((c) => `- ${c}`)]
+          : []),
+        '',
+        '## Tugas & Tindak Lanjut',
+        ...((data.assignments || []).length
+          ? data.assignments.map((a) =>
+              typeof a === 'string'
+                ? `- [ ] ${a}`
+                : `- [ ] ${a.task}${a.deadline ? ` (Deadline: ${a.deadline})` : ''}`
+            )
+          : ['- (Tidak ada PR/tugas)']),
+        '',
+        '## Latihan Quiz Review',
+        ...((data.quiz || []).length
+          ? data.quiz.map((q, i) => `${i + 1}. **${q.question}**\n   - Jawaban: ${q.answer}`)
+          : ['- (Belum ada quiz)'])
+      ]
+    : [
+        '# Notulensi Meeting (Spooky AI)',
+        `> Dicatat pada: ${stamp}`,
+        '',
+        '## Ringkasan',
+        data.summary || '-',
+        '',
+        '## Poin Utama',
+        ...((data.keyPoints || []).length ? data.keyPoints.map((p) => `- ${p}`) : ['- (Tidak ada poin utama)']),
+        '',
+        '## Action Items',
+        ...((data.actionItems || []).length
+          ? data.actionItems.map((a) =>
+              typeof a === 'string'
+                ? `- [ ] ${a}`
+                : `- [ ] ${a.task} (PIC: ${a.assignee || 'Umum'}${a.deadline ? `, Deadline: ${a.deadline}` : ''})`
+            )
+          : ['- (Tidak ada action item)']),
+        '',
+        '## Saran & Tindak Lanjut AI',
+        ...((data.aiSuggestions || []).length ? data.aiSuggestions.map((s) => `- ${s}`) : ['- (Belum ada saran)'])
+      ];
+  const fullTranscript = (data.transcript || transcriptText || '').trim();
   if (fullTranscript) {
     lines.push('', '---', '', '## Transkrip Lengkap', fullTranscript);
   }
   return lines.join('\n');
 }
 
-async function autoSaveMoMFile(mom) {
-  if (!mom || mom.error) {
+async function autoSaveMoMFile(data, isClass = false) {
+  if (!data || data.error) {
     $('momFileBar').style.display = 'none';
     lastMoMFilePath = null;
     return;
   }
   const now = new Date();
   const p = (n) => String(n).padStart(2, '0');
-  const fileName = `Notulensi_${ymd(now)}_${p(now.getHours())}-${p(now.getMinutes())}.md`;
-  const md = buildMoMMarkdown(mom, $('transcriptInput').value.trim());
-  const saved = await api.saveMeetingFile(md, fileName);
+  const prefix = isClass ? 'Kelas' : 'Notulensi';
+  const folder = isClass ? 'catatan_kelas' : 'notulensi';
+  const fileName = `${prefix}_${ymd(now)}_${p(now.getHours())}-${p(now.getMinutes())}.md`;
+  const md = buildMoMMarkdown(data, $('transcriptInput').value.trim(), isClass);
+  const saved = await api.saveMeetingFile(md, fileName, folder);
   if (saved && saved.success) {
     lastMoMFilePath = saved.filePath;
     $('momFileName').textContent = `📄 ${saved.fileName}`;
@@ -1234,8 +1611,12 @@ $('btnClearTranscript').addEventListener('click', () => {
   $('transcriptInput').value = '';
   $('momOutputCard').style.display = 'none';
   $('momFileBar').style.display = 'none';
+  $('explainBox').style.display = 'none';
   $('meetingTimer').textContent = '00:00';
+  capturedSlides = [];
+  renderSlideThumbs();
   lastMoM = null;
+  lastSessionIsClass = false;
   lastMoMFilePath = null;
 });
 $('btnOpenMoMFile').addEventListener('click', () => {
@@ -1247,8 +1628,10 @@ $('btnOpenMoMFolder').addEventListener('click', () => {
 $('btnCopyMoM').addEventListener('click', async () => {
   if (!lastMoM) return;
   try {
-    await navigator.clipboard.writeText(buildMoMMarkdown(lastMoM, $('transcriptInput').value.trim()));
-    toast('📋 Notulensi disalin dalam format Markdown!');
+    await navigator.clipboard.writeText(
+      buildMoMMarkdown(lastMoM, $('transcriptInput').value.trim(), lastSessionIsClass)
+    );
+    toast(lastSessionIsClass ? '📋 Catatan kelas disalin (Markdown)!' : '📋 Notulensi disalin dalam format Markdown!');
   } catch {
     toast('Gagal menyalin ke clipboard.');
   }
@@ -1397,9 +1780,12 @@ async function sendChat(textOverride) {
   const typing = addChatMsg(null, 'bot');
   const res = await api.askAI(text, chatMemory.slice(-16));
   const reply = await executeJarvisIntent(res, false);
-  typing.textContent = reply;
-  chatMemory.push({ role: 'model', text: reply });
-  chatHistory.scrollTop = chatHistory.scrollHeight;
+  const preloaded = typeof res === 'object' ? res.ttsAudio : null;
+  await speakText(reply, preloaded, () => {
+    typing.textContent = reply;
+    chatMemory.push({ role: 'model', text: reply });
+    chatHistory.scrollTop = chatHistory.scrollHeight;
+  });
 }
 $('btnSendChat').addEventListener('click', () => sendChat());
 $('chatInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendChat(); });
@@ -1534,4 +1920,4 @@ window.spooky = {
 // ---------- Init ----------
 setMode('compact');
 loadTasks();
-setTimeout(() => showBubble('Halo! Aku Spooky 👻 Klik aku untuk buka panel.', 'SPOOKY', 5000), 600);
+setTimeout(() => showSpokenBubble('Halo! Aku Spooky 👻 Klik aku untuk buka panel.', 'SPOOKY', 6000), 600);
