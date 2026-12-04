@@ -303,7 +303,7 @@ Hasilkan JSON dengan struktur persis berikut:
           const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
           const body = {
             contents: [{ role: "user", parts: [{ text: prompt }] }],
-            generationConfig: { responseMimeType: "application/json", temperature: 0.3 }
+            generationConfig: { responseMimeType: "application/json", temperature: 0.3, maxOutputTokens: 4096 }
           };
 
           const res = await fetch(url, {
@@ -385,7 +385,7 @@ ATURAN WAJIB:
 
 Hasilkan JSON dengan struktur persis berikut:
 {
-  "transcript": "Transkrip rapi dari isi pembicaraan di audio.",
+  "transcript": "Transkrip VERBATIM kata per kata sesuai ucapan asli di audio (pertahankan kalimat langsung pembicara; DILARANG merangkum atau memparafrase jadi narasi seperti 'Pembahasan mengenai...').",
   "summary": "Inti konkret hasil/keputusan dalam 2-3 kalimat langsung (tanpa 'Rapat ini membahas...').",
   "keyPoints": [
     "Fakta / keputusan / syarat / alur konkret 1",
@@ -421,7 +421,7 @@ Hasilkan JSON dengan struktur persis berikut:
               ]
             }
           ],
-          generationConfig: { responseMimeType: "application/json", temperature: 0.3 }
+          generationConfig: { responseMimeType: "application/json", temperature: 0.3, maxOutputTokens: 4096 }
         };
 
         const res = await fetch(url, {
@@ -680,7 +680,7 @@ ${transcript ? `\nCatatan/Transkrip Teks:\n"""\n${transcript}\n"""` : ''}
 Hasilkan JSON dengan struktur persis berikut:
 {
   "title": "Judul topik spesifik sesuai inti pembahasan",
-  "transcript": "Transkrip rapi dari audio jika ada audio, atau kosongkan '' jika tidak ada audio",
+  "transcript": "Transkrip VERBATIM kata per kata sesuai ucapan asli di audio jika ada audio (DILARANG memparafrase/merangkum jadi narasi orang ketiga), atau kosongkan '' jika tidak ada audio",
   "summary": "2-3 kalimat langsung ke inti arahan/kesimpulan spesifik (tanpa 'Materi ini membahas...' atau 'Dosen menjelaskan...')",
   "concepts": [
     "Topik/Aturan Spesifik 1: detail konkret, syarat, alur, atau contoh nyata yang disebut di sesi ini",
