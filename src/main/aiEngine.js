@@ -199,7 +199,7 @@ Format JSON yang wajib dihasilkan:
   "title": "judul tugas yang bersih dan jelas",
   "date": "YYYY-MM-DD",
   "time": "HH:MM (24-jam format, jika tidak disebutkan default 18:00)",
-  "priority": "high" | "medium" | "low"
+  "priority": "critical" | "high" | "medium" | "low" (gunakan "critical" untuk ujian/UAS/UTS/sidang/proyek besar, "high" untuk demo/deadline penting/presentasi, "medium" untuk tugas biasa, "low" untuk santai)
 }`;
 
       for (const model of GEMINI_MODELS) {
@@ -246,7 +246,11 @@ Format JSON yang wajib dihasilkan:
       title: text.replace(/besok|lusa|jam \d+/gi, '').trim() || text,
       date: date,
       time: '18:00',
-      priority: lower.includes('penting') || lower.includes('urgent') ? 'high' : 'medium'
+      priority: /(uas|uts|sidang|skripsi|proyek besar|kritis|final)/i.test(lower)
+        ? 'critical'
+        : lower.includes('penting') || lower.includes('urgent') || lower.includes('demo')
+          ? 'high'
+          : 'medium'
     };
   }
 

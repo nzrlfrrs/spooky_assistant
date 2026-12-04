@@ -2,6 +2,30 @@ const fs = require('fs');
 const path = require('path');
 const EventEmitter = require('events');
 
+const NOTIFY_FLAGS = [
+  'notified7d',
+  'notified3d',
+  'notified1d',
+  'notified2h',
+  'notified30m',
+  'notifiedOverdue'
+];
+
+const TIER_WINDOWS = [
+  { key: 'notified7d', minMin: 4320, maxMin: 10080, label: 'H-7 (minggu depan)', priorities: ['critical'] },
+  { key: 'notified3d', minMin: 1440, maxMin: 4320, label: 'H-3', priorities: ['high', 'critical'] },
+  { key: 'notified1d', minMin: 120, maxMin: 1440, label: 'besok (H-1)', priorities: ['medium', 'high', 'critical'] },
+  { key: 'notified2h', minMin: 30, maxMin: 120, label: '≤2 jam lagi', priorities: ['high', 'critical'] },
+  { key: 'notified30m', minMin: 0, maxMin: 30, label: '≤30 menit lagi', priorities: ['low', 'medium', 'high', 'critical'] }
+];
+
+function inferPriority(title = '', description = '') {
+  const text = `${title} ${description}`;
+  if (/(uas|uts|sidang|skripsi|final|rabes|ujian|proyek besar|project akhir)/i.test(text)) return 'critical';
+  if (/(demo|presentasi|deadline|fix|kumpul|qc|submission|laporan|pitching|revisi)/i.test(text)) return 'high';
+  return 'medium';
+}
+
 function ymd(d) {
   const p = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
@@ -110,7 +134,8 @@ class TaskManager extends EventEmitter {
 
     const scheduleChanged =
       (updates.date && updates.date !== task.date) ||
-      (updates.time && updates.time !== task.time);
+      (updates.time && updates.time !== task.time) ||
+      (updates.priority && updates.priority !== task.priority);
 
     if (typeof updates.title === 'string' && updates.title.trim()) {
       task.title = updates.title.trim();
@@ -123,8 +148,7 @@ class TaskManager extends EventEmitter {
     if (updates.priority) task.priority = updates.priority;
 
     if (scheduleChanged) {
-      task.notified30m = false;
-      task.notifiedOverdue = false;
+      NOTIFY_FLAGS.forEach((f) => { task[f] = false; });
     }
 
     this.saveToFile();
@@ -156,16 +180,19 @@ class TaskManager extends EventEmitter {
           : '';
       const nextTime = ev.time || '09:00';
       const scheduleChanged = prev ? prev.date !== ev.date || (prev.time || '09:00') !== nextTime : false;
+      const flags = {};
+      NOTIFY_FLAGS.forEach((f) => {
+        flags[f] = prev && !scheduleChanged ? !!prev[f] : false;
+      });
       return {
         id: prev ? prev.id : 'gcal-' + Buffer.from(ev.gcalUid).toString('base64').replace(/[^a-zA-Z0-9]/g, '').slice(0, 14),
         title: ev.title,
         description: ev.description || prevDesc,
         date: ev.date,
         time: nextTime,
-        priority: prev ? prev.priority : 'medium',
+        priority: prev ? prev.priority : inferPriority(ev.title, ev.description),
         completed: prev ? !!prev.completed : false,
-        notified30m: prev && !scheduleChanged ? !!prev.notified30m : false,
-        notifiedOverdue: prev && !scheduleChanged ? !!prev.notifiedOverdue : false,
+        ...flags,
         fromGCal: true,
         gcalUid: ev.gcalUid,
         createdAt: prev ? prev.createdAt : new Date().toISOString()
@@ -187,7 +214,7 @@ class TaskManager extends EventEmitter {
 
   checkDeadlines() {
     const now = new Date();
-    const urgentTasks = [];
+    const tierBuckets = new Map();
     const overdueTasks = [];
 
     this.tasks.forEach((t) => {
@@ -196,17 +223,29 @@ class TaskManager extends EventEmitter {
       const dueDateTime = new Date(`${t.date}T${t.time || '23:59'}:00`);
       if (isNaN(dueDateTime.getTime())) return;
       const diffMinutes = Math.round((dueDateTime.getTime() - now.getTime()) / 60000);
+      const prio = t.priority || 'medium';
 
-      if (diffMinutes > 0 && diffMinutes <= 30 && !t.notified30m) {
-        t.notified30m = true;
-        urgentTasks.push({ task: t, diffMinutes });
-      } else if (diffMinutes <= 0 && diffMinutes >= -1440 && !t.notifiedOverdue) {
+      if (diffMinutes <= 0 && diffMinutes >= -1440 && !t.notifiedOverdue) {
         t.notifiedOverdue = true;
         overdueTasks.push(t);
+        return;
+      }
+
+      if (diffMinutes > 0) {
+        const matched = TIER_WINDOWS.find(
+          (w) => diffMinutes > w.minMin && diffMinutes <= w.maxMin && w.priorities.includes(prio)
+        );
+        if (matched && !t[matched.key]) {
+          t[matched.key] = true;
+          if (!tierBuckets.has(matched.key)) {
+            tierBuckets.set(matched.key, { tier: matched, items: [] });
+          }
+          tierBuckets.get(matched.key).items.push({ task: t, diffMinutes });
+        }
       }
     });
 
-    if (!urgentTasks.length && !overdueTasks.length) return false;
+    if (!tierBuckets.size && !overdueTasks.length) return false;
     this.saveToFile();
 
     const formatTitles = (list) => {
@@ -214,71 +253,83 @@ class TaskManager extends EventEmitter {
       return list.length > 3 ? `${shown}, +${list.length - 3} lainnya` : shown;
     };
 
-    if (urgentTasks.length === 1) {
-      const { task, diffMinutes } = urgentTasks[0];
-      this.emit('reminder', {
-        task,
-        count: 1,
-        message: `Tugas "${task.title}" deadline ${diffMinutes} menit lagi lho! 👻⏰`,
-        type: 'urgent'
-      });
-    } else if (urgentTasks.length > 1) {
-      const minLeft = Math.min(...urgentTasks.map((u) => u.diffMinutes));
-      this.emit('reminder', {
-        count: urgentTasks.length,
-        message: `Ada ${urgentTasks.length} deadline ${minLeft} menit lagi: ${formatTitles(urgentTasks.map((u) => u.task))}! 👻⏰`,
-        type: 'urgent'
-      });
-    }
+    const messages = [];
+    let totalCount = 0;
+
+    tierBuckets.forEach(({ tier, items }) => {
+      totalCount += items.length;
+      if (items.length === 1) {
+        const { task, diffMinutes } = items[0];
+        const when = tier.key === 'notified30m' ? `${diffMinutes} menit lagi` : tier.label;
+        messages.push(`Tugas "${task.title}" deadline ${when}`);
+      } else {
+        messages.push(`${items.length} tugas ${tier.label} (${formatTitles(items.map((i) => i.task))})`);
+      }
+    });
 
     if (overdueTasks.length === 1) {
-      const task = overdueTasks[0];
-      this.emit('reminder', {
-        task,
-        count: 1,
-        message: `Tugas "${task.title}" sudah melewati batas waktu deadline! 👻⚠️`,
-        type: 'overdue'
-      });
+      totalCount += 1;
+      messages.push(`"${overdueTasks[0].title}" sudah lewat deadline`);
     } else if (overdueTasks.length > 1) {
-      this.emit('reminder', {
-        count: overdueTasks.length,
-        message: `Ada ${overdueTasks.length} deadline terlewat hari ini: ${formatTitles(overdueTasks)}! 👻⚠️`,
-        type: 'overdue'
-      });
+      totalCount += overdueTasks.length;
+      messages.push(`${overdueTasks.length} tugas lewat deadline hari ini (${formatTitles(overdueTasks)})`);
     }
 
+    const combined =
+      messages.length === 1
+        ? `${messages[0]}! 👻⏰`
+        : `Pengingat jadwal: ${messages.join(' • ')}! 👻⏰`;
+
+    this.emit('reminder', {
+      count: totalCount,
+      message: combined,
+      type: overdueTasks.length ? 'overdue' : 'urgent'
+    });
     return true;
   }
 
   emitDailyBriefing() {
     const now = new Date();
-    const pad = (n) => String(n).padStart(2, '0');
-    const toYmd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-    const todayStr = toYmd(now);
-    const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-    const tomorrowStr = toYmd(tomorrow);
+    const todayStr = ymd(now);
+    const tomorrowStr = ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
 
-    const todayTasks = this.tasks.filter((t) => !t.completed && t.date === todayStr);
-    const tomorrowTasks = this.tasks.filter((t) => !t.completed && t.date === tomorrowStr);
-    if (!todayTasks.length && !tomorrowTasks.length) return false;
+    const todayTasks = [];
+    const tomorrowTasks = [];
+    const upcomingMajor = [];
+
+    this.tasks.forEach((t) => {
+      if (t.completed || !t.date) return;
+      if (t.date === todayStr) {
+        todayTasks.push(t);
+      } else if (t.date === tomorrowStr) {
+        tomorrowTasks.push(t);
+      } else {
+        const due = new Date(`${t.date}T${t.time || '23:59'}:00`);
+        const daysLeft = Math.ceil((due.getTime() - now.getTime()) / 86400000);
+        if ((t.priority === 'critical' && daysLeft > 1 && daysLeft <= 7) || (t.priority === 'high' && daysLeft > 1 && daysLeft <= 3)) {
+          upcomingMajor.push({ task: t, daysLeft });
+        }
+      }
+    });
+
+    if (!todayTasks.length && !tomorrowTasks.length && !upcomingMajor.length) return false;
 
     const preview = (list) => {
       const names = list.slice(0, 2).map((t) => `"${t.title}"`).join(', ');
       return list.length > 2 ? `${names}, +${list.length - 2} lainnya` : names;
     };
 
-    let message = '';
-    if (todayTasks.length && tomorrowTasks.length) {
-      message = `Rekap jadwal: hari ini ada ${todayTasks.length} tugas (${preview(todayTasks)}) dan besok ada ${tomorrowTasks.length} deadline menanti! 👻📋`;
-    } else if (todayTasks.length) {
-      message = `Rekap hari ini: ada ${todayTasks.length} tugas (${preview(todayTasks)})! 👻📋`;
-    } else {
-      message = `Pengingat H-1: besok ada ${tomorrowTasks.length} deadline (${preview(tomorrowTasks)}), siap-siap ya! 👻📅`;
+    const parts = [];
+    if (todayTasks.length) parts.push(`hari ini ${todayTasks.length} tugas (${preview(todayTasks)})`);
+    if (tomorrowTasks.length) parts.push(`besok ${tomorrowTasks.length} deadline (${preview(tomorrowTasks)})`);
+    if (upcomingMajor.length) {
+      const first = upcomingMajor.sort((a, b) => a.daysLeft - b.daysLeft)[0];
+      parts.push(`tugas besar H-${first.daysLeft}: "${first.task.title}"`);
     }
 
     this.emit('reminder', {
-      count: todayTasks.length + tomorrowTasks.length,
-      message,
+      count: todayTasks.length + tomorrowTasks.length + upcomingMajor.length,
+      message: `Rekap jadwal: ${parts.join(' • ')}! 👻📋`,
       type: 'briefing'
     });
     return true;

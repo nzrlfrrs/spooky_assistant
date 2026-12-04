@@ -769,11 +769,20 @@ let editingTaskId = null; // null = mode tambah manual, string = mode edit
 let isEditSheetOpen = false;
 let editingPrio = 'medium';
 
+const PRIO_REMINDER_HINTS = {
+  low: 'Pengingat: H-30 menit',
+  medium: 'Pengingat: H-1 & H-30 menit',
+  high: 'Pengingat: H-3, H-1, H-2 jam, & H-30 menit',
+  critical: 'Pengingat: H-7, H-3, H-1, H-2 jam, & H-30 menit'
+};
+
 function setEditPrio(prio) {
   editingPrio = prio || 'medium';
   document.querySelectorAll('#editPrioGroup .prio-pill').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.prio === editingPrio);
   });
+  const hint = $('editPrioHint');
+  if (hint) hint.textContent = PRIO_REMINDER_HINTS[editingPrio] || PRIO_REMINDER_HINTS.medium;
 }
 
 function openEditSheet(task) {
