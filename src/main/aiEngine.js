@@ -621,6 +621,7 @@ Format JSON wajib:
         const body = {
           contents: [{ role: 'user', parts: [{ text: prompt }] }],
           generationConfig: {
+            temperature: 0.35,
             responseModalities: ['AUDIO'],
             speechConfig: {
               voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Leda' } }
@@ -631,7 +632,7 @@ Format JSON wajib:
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
-          signal: AbortSignal.timeout(12000)
+          signal: AbortSignal.timeout(16000)
         });
         if (res.ok) {
           const data = await res.json();

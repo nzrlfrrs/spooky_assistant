@@ -34,9 +34,13 @@ let cursorPollInterval = null;
 let lastCursorKey = '';
 let currentWindowMode = 'compact';
 
-function createDummyTrayIcon() {
-  const iconBase64 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAA0SURBVDhPY2AYBeMAsgQGB4f/UIwN4FI86v6PA5BhGDB4uNEMgBvG4fT/j0M/YfD/0QxAAQBwWw9R1j2+kAAAAABJRU5ErkJggg==';
-  return nativeImage.createFromDataURL(iconBase64);
+function getAppIcon() {
+  const iconPath = path.join(__dirname, '../../assets/spooky-icon.png');
+  if (fs.existsSync(iconPath)) {
+    return nativeImage.createFromPath(iconPath);
+  }
+  const fallbackBase64 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAA0SURBVDhPY2AYBeMAsgQGB4f/UIwN4FI86v6PA5BhGDB4uNEMgBvG4fT/j0M/YfD/0QxAAQBwWw9R1j2+kAAAAABJRU5ErkJggg==';
+  return nativeImage.createFromDataURL(fallbackBase64);
 }
 
 function applyAutoStart(enabled) {
@@ -66,6 +70,7 @@ function createWindow() {
     height: winHeight,
     x: posX,
     y: posY,
+    icon: getAppIcon(),
     frame: false,
     transparent: true,
     alwaysOnTop: true,
@@ -126,7 +131,7 @@ function createWindow() {
 
   // Tray setup
   try {
-    const icon = createDummyTrayIcon();
+    const icon = getAppIcon().resize({ width: 32, height: 32 });
     tray = new Tray(icon);
     updateTrayMenu();
     tray.setToolTip('Spooky - Mini Ghost AI Assistant & Notetaker');
