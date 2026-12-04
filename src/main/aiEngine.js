@@ -1,4 +1,15 @@
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
 const ConfigManager = require('./configManager');
+const TTS_CACHE_DIR = path.join(__dirname, '../../tts_cache');
+let MsEdgeTTS = null;
+let EDGE_OUTPUT_FORMAT = null;
+try {
+  const edgeMod = require('msedge-tts');
+  MsEdgeTTS = edgeMod.MsEdgeTTS;
+  EDGE_OUTPUT_FORMAT = edgeMod.OUTPUT_FORMAT;
+} catch {}
 
 const GEMINI_MODELS = [
   'gemini-3.1-flash-lite',
@@ -13,6 +24,45 @@ function ymd(d) {
 }
 
 class AIEngine {
+  static getGeminiKeys(rawOverride = null) {
+    const raw = rawOverride != null ? rawOverride : (ConfigManager.getConfig().geminiApiKey || '');
+    return String(raw)
+      .split(/[\n,]+/)
+      .map((k) => k.trim())
+      .filter(Boolean);
+  }
+
+  static getPrimaryGeminiKey() {
+    return AIEngine.getGeminiKeys()[0] || '';
+  }
+
+  static readDiskTtsCache(cacheKey) {
+    try {
+      const hash = crypto.createHash('md5').update(cacheKey).digest('hex');
+      const file = path.join(TTS_CACHE_DIR, `${hash}.json`);
+      if (fs.existsSync(file)) {
+        const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+        if (parsed && parsed.data && parsed.mimeType) return parsed;
+      }
+    } catch {}
+    return null;
+  }
+
+  static writeDiskTtsCache(cacheKey, result) {
+    try {
+      if (!fs.existsSync(TTS_CACHE_DIR)) fs.mkdirSync(TTS_CACHE_DIR, { recursive: true });
+      const files = fs.readdirSync(TTS_CACHE_DIR).filter((f) => f.endsWith('.json'));
+      if (files.length >= 80) {
+        const oldest = files
+          .map((f) => ({ f, t: fs.statSync(path.join(TTS_CACHE_DIR, f)).mtimeMs }))
+          .sort((a, b) => a.t - b.t)[0];
+        if (oldest) fs.unlinkSync(path.join(TTS_CACHE_DIR, oldest.f));
+      }
+      const hash = crypto.createHash('md5').update(cacheKey).digest('hex');
+      fs.writeFileSync(path.join(TTS_CACHE_DIR, `${hash}.json`), JSON.stringify(result), 'utf8');
+    } catch {}
+  }
+
   static extractText(data) {
     const parts = data?.candidates?.[0]?.content?.parts || [];
     const text = parts
@@ -146,39 +196,42 @@ class AIEngine {
   }
 
   static async callGeminiText(apiKey, systemInstruction, turns) {
+    const keys = AIEngine.getGeminiKeys(apiKey);
     const contents = turns.map((m) => ({
       role: m.role === 'model' ? 'model' : 'user',
       parts: [{ text: m.text }]
     }));
 
-    for (const model of GEMINI_MODELS) {
-      try {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
-        const body = {
-          contents,
-          systemInstruction: {
-            parts: [{ text: systemInstruction }]
-          },
-          generationConfig: {
-            maxOutputTokens: 1024,
-            temperature: 0.8
+    for (const key of keys) {
+      for (const model of GEMINI_MODELS) {
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`;
+          const body = {
+            contents,
+            systemInstruction: {
+              parts: [{ text: systemInstruction }]
+            },
+            generationConfig: {
+              maxOutputTokens: 1024,
+              temperature: 0.8
+            }
+          };
+
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+            signal: AbortSignal.timeout(10000)
+          });
+
+          if (res.status === 429) break;
+          if (res.ok) {
+            const data = await res.json();
+            const text = AIEngine.extractText(data);
+            if (text) return text;
           }
-        };
-
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
-          signal: AbortSignal.timeout(10000)
-        });
-
-        if (res.ok) {
-          const data = await res.json();
-          const text = AIEngine.extractText(data);
-          if (text) return text;
+        } catch (err) {
         }
-      } catch (err) {
-        // Try fallback model
       }
     }
 
@@ -188,7 +241,7 @@ class AIEngine {
   // Parse natural language task input into structured task format
   static async parseTaskWithAI(text) {
     const config = ConfigManager.getConfig();
-    const apiKey = config.geminiApiKey ? config.geminiApiKey.trim() : '';
+    const apiKey = AIEngine.getPrimaryGeminiKey();
     const now = new Date();
     const todayStr = ymd(now);
 
@@ -260,7 +313,7 @@ Format JSON yang wajib dihasilkan:
   // Generate structured Minutes of Meeting (MoM) with Action Items & Suggestions
   static async generateMeetingNotes(transcript) {
     const config = ConfigManager.getConfig();
-    const apiKey = config.geminiApiKey ? config.geminiApiKey.trim() : '';
+    const apiKey = AIEngine.getPrimaryGeminiKey();
 
     if (!transcript || transcript.trim().length === 0) {
       return {
@@ -361,7 +414,7 @@ Hasilkan JSON dengan struktur persis berikut:
   // Analyze recorded meeting audio directly via Gemini multimodal audio input
   static async analyzeMeetingAudio(audioBase64, mimeType = 'audio/webm') {
     const config = ConfigManager.getConfig();
-    const apiKey = config.geminiApiKey ? config.geminiApiKey.trim() : '';
+    const apiKey = AIEngine.getPrimaryGeminiKey();
 
     if (!audioBase64) {
       return {
@@ -533,7 +586,7 @@ Hasilkan JSON dengan struktur persis berikut:
   // Dengarkan perintah suara Jarvis via Gemini Audio dan keluarkan intent + balasan
   static async processJarvisAudio(audioBase64, mimeType = 'audio/webm', taskSummary = '') {
     const config = ConfigManager.getConfig();
-    const apiKey = config.geminiApiKey ? config.geminiApiKey.trim() : '';
+    const apiKey = AIEngine.getPrimaryGeminiKey();
     if (!apiKey || !audioBase64) {
       return { intent: 'chat', target: '', transcript: '', reply: 'Maaf, suara belum bisa diproses. Pastikan Gemini API Key terisi ya 👻' };
     }
@@ -596,67 +649,119 @@ Format JSON wajib:
     return { intent: 'chat', target: '', transcript: '', reply: 'Maaf, tadi suaranya kurang jelas. Boleh ulangi lagi? 👻' };
   }
 
-  // Neural Cute TTS via Gemini TTS (suara imut bahasa Indonesia natural)
+  static async synthesizeEdgeNeuralVoice(clean, isEn = false) {
+    if (!MsEdgeTTS || !EDGE_OUTPUT_FORMAT || !clean) return null;
+    try {
+      const tts = new MsEdgeTTS();
+      const voice = isEn ? 'en-US-AnaNeural' : 'id-ID-GadisNeural';
+      await tts.setMetadata(voice, EDGE_OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+      const { audioStream } = tts.toStream(clean, { pitch: '+10%', rate: '+6%' });
+      const chunks = [];
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('Edge TTS timeout')), 12000);
+        audioStream.on('data', (c) => chunks.push(c));
+        audioStream.on('end', () => {
+          clearTimeout(timer);
+          resolve();
+        });
+        audioStream.on('error', (e) => {
+          clearTimeout(timer);
+          reject(e);
+        });
+      });
+      const buf = Buffer.concat(chunks);
+      if (!buf.length) return null;
+      return { data: buf.toString('base64'), mimeType: 'audio/mpeg' };
+    } catch (err) {
+      console.warn('[AIEngine] Edge Neural TTS failed:', err.message);
+      return null;
+    }
+  }
+
   static async synthesizeCuteVoice(text) {
-    const config = ConfigManager.getConfig();
-    const apiKey = config.geminiApiKey ? config.geminiApiKey.trim() : '';
+    const keys = AIEngine.getGeminiKeys();
     const clean = String(text || '')
       .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
       .replace(/[*_`#]/g, '')
       .trim();
-    if (!apiKey || !clean) return null;
+    if (!clean) return null;
 
-    if (!AIEngine._ttsCache) AIEngine._ttsCache = new Map();
-    if (AIEngine._ttsCache.has(clean)) return AIEngine._ttsCache.get(clean);
-
-    const ttsModels = ['gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts'];
     const en = ConfigManager.getLanguage() === 'en';
+    const cacheKey = `${en ? 'en' : 'id'}:${clean}`;
+    if (!AIEngine._ttsCache) AIEngine._ttsCache = new Map();
+    if (AIEngine._ttsCache.has(cacheKey)) return AIEngine._ttsCache.get(cacheKey);
+
+    const diskHit = AIEngine.readDiskTtsCache(cacheKey);
+    if (diskHit) {
+      AIEngine._ttsCache.set(cacheKey, diskHit);
+      return diskHit;
+    }
+
+    if (!AIEngine._ttsKeyCooldowns) AIEngine._ttsKeyCooldowns = new Map();
+    const now = Date.now();
+    const ttsModels = ['gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts'];
     const prompt = en
       ? `Say the following sentence in a super cute, cheerful, soft animated little ghost voice. Say ONLY this sentence without adding anything:\n"${clean}"`
       : `Ucapkan kalimat berikut dengan suara yang sangat imut, ceria, lembut, dan menggemaskan seperti karakter hantu kecil animasi yang ramah. Ucapkan hanya kalimat ini saja tanpa tambahan apa pun:\n"${clean}"`;
 
-    for (const model of ttsModels) {
-      try {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
-        const body = {
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: {
-            temperature: 0.35,
-            responseModalities: ['AUDIO'],
-            speechConfig: {
-              voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Leda' } }
+    for (const apiKey of keys) {
+      const coolUntil = AIEngine._ttsKeyCooldowns.get(apiKey) || 0;
+      if (now < coolUntil) continue;
+
+      let keyExhausted = false;
+      for (const model of ttsModels) {
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+          const body = {
+            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+            generationConfig: {
+              temperature: 0.35,
+              responseModalities: ['AUDIO'],
+              speechConfig: {
+                voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Leda' } }
+              }
+            }
+          };
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+            signal: AbortSignal.timeout(16000)
+          });
+          if (res.status === 429) {
+            keyExhausted = true;
+            continue;
+          }
+          if (res.ok) {
+            const data = await res.json();
+            const inline = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+            if (inline && inline.data) {
+              const result = { data: inline.data, mimeType: inline.mimeType || 'audio/l16; rate=24000' };
+              AIEngine._ttsCache.set(cacheKey, result);
+              AIEngine.writeDiskTtsCache(cacheKey, result);
+              return result;
             }
           }
-        };
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
-          signal: AbortSignal.timeout(16000)
-        });
-        if (res.ok) {
-          const data = await res.json();
-          const inline = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-          if (inline && inline.data) {
-            const result = { data: inline.data, mimeType: inline.mimeType || 'audio/l16; rate=24000' };
-            if (AIEngine._ttsCache.size >= 30) {
-              const firstKey = AIEngine._ttsCache.keys().next().value;
-              AIEngine._ttsCache.delete(firstKey);
-            }
-            AIEngine._ttsCache.set(clean, result);
-            return result;
-          }
+        } catch (err) {
+          console.warn(`[AIEngine] TTS failed on ${model}:`, err.message);
         }
-      } catch (err) {
-        console.warn(`[AIEngine] TTS failed on ${model}:`, err.message);
       }
+      if (keyExhausted) {
+        AIEngine._ttsKeyCooldowns.set(apiKey, Date.now() + 10 * 60 * 1000);
+      }
+    }
+
+    const edgeAudio = await AIEngine.synthesizeEdgeNeuralVoice(clean, en);
+    if (edgeAudio) {
+      AIEngine._ttsCache.set(cacheKey, edgeAudio);
+      return edgeAudio;
     }
     return null;
   }
 
   static async analyzeClassSession({ audioBase64 = '', mimeType = 'audio/webm', transcript = '', slides = [] }) {
     const config = ConfigManager.getConfig();
-    const apiKey = config.geminiApiKey ? config.geminiApiKey.trim() : '';
+    const apiKey = AIEngine.getPrimaryGeminiKey();
 
     if (!apiKey) {
       return {
@@ -787,7 +892,7 @@ Hasilkan JSON dengan struktur persis berikut:
 
   static async transcribeAudioChunk({ audioBase64 = '', mimeType = 'audio/webm', partNumber = 1, isClass = true }) {
     const config = ConfigManager.getConfig();
-    const apiKey = config.geminiApiKey ? config.geminiApiKey.trim() : '';
+    const apiKey = AIEngine.getPrimaryGeminiKey();
     if (!apiKey || !audioBase64) {
       return { success: false, text: '' };
     }
@@ -835,7 +940,7 @@ Hasilkan JSON dengan struktur persis berikut:
 
   static async explainScreenNow(screenshotBase64, contextText = '') {
     const config = ConfigManager.getConfig();
-    const apiKey = config.geminiApiKey ? config.geminiApiKey.trim() : '';
+    const apiKey = AIEngine.getPrimaryGeminiKey();
     if (!apiKey || !screenshotBase64) {
       return 'Belum bisa membaca layar. Pastikan Gemini API Key sudah diisi di Pengaturan ya 👻';
     }
@@ -923,7 +1028,7 @@ Hasilkan JSON dengan struktur persis berikut:
       } catch {}
     }
 
-    const apiKey = config.geminiApiKey ? config.geminiApiKey.trim() : '';
+    const apiKey = AIEngine.getPrimaryGeminiKey();
     if (apiKey) {
       const res = await AIEngine.callGeminiText(apiKey, systemPrompt, turns);
       if (res) return res;
