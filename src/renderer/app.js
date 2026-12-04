@@ -798,13 +798,21 @@ const PRIO_REMINDER_HINTS = {
   critical: 'Pengingat: H-7, H-3, H-1, H-3 jam, & H-1 jam'
 };
 
+let selectedLang = (navigator.language || '').toLowerCase().startsWith('id') ? 'id' : 'en';
+
+function tr(key) {
+  const dict = (window.SPOOKY_I18N && window.SPOOKY_I18N[selectedLang]) || window.SPOOKY_I18N.id;
+  return dict[key] || window.SPOOKY_I18N.id[key] || key;
+}
+
 function setEditPrio(prio) {
   editingPrio = prio || 'medium';
   document.querySelectorAll('#editPrioGroup .prio-pill').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.prio === editingPrio);
   });
   const hint = $('editPrioHint');
-  if (hint) hint.textContent = PRIO_REMINDER_HINTS[editingPrio] || PRIO_REMINDER_HINTS.medium;
+  const hints = tr('prioHints') || PRIO_REMINDER_HINTS;
+  if (hint) hint.textContent = hints[editingPrio] || hints.medium;
 }
 
 function openEditSheet(task) {
@@ -1835,6 +1843,38 @@ document.querySelectorAll('.prompt-chip').forEach((c) =>
 // ========================================================
 // PENGATURAN (Multi-Provider AI)
 // ========================================================
+function setSelectedLanguage(lang) {
+  selectedLang = lang === 'en' ? 'en' : 'id';
+  document.querySelectorAll('#cfgLangGroup .prio-pill').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.lang === selectedLang);
+  });
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    const val = tr(el.dataset.i18n);
+    if (typeof val === 'string') el.textContent = val;
+  });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+    const val = tr(el.dataset.i18nPlaceholder);
+    if (typeof val === 'string') el.placeholder = val;
+  });
+  const cBored = $('chipBored');
+  if (cBored) cBored.dataset.prompt = tr('chipBoredPrompt');
+  const cSched = $('chipSchedule');
+  if (cSched) cSched.dataset.prompt = tr('chipSchedulePrompt');
+  const cFact = $('chipFact');
+  if (cFact) cFact.dataset.prompt = tr('chipFactPrompt');
+  if (!isRecording) {
+    $('btnRecLabel').textContent = sessionMode === 'class' ? tr('recStartClass') : tr('recStartMeeting');
+  }
+  $('btnGenLabel').textContent = sessionMode === 'class' ? tr('genClass') : tr('genMeeting');
+  setEditPrio(editingPrio);
+  updateChatPlaceholder();
+  refreshHeader();
+}
+
+document.querySelectorAll('#cfgLangGroup .prio-pill').forEach((btn) => {
+  btn.addEventListener('click', () => setSelectedLanguage(btn.dataset.lang));
+});
+
 let selectedProvider = 'gemini';
 
 function setSelectedProvider(prov) {
@@ -1848,12 +1888,19 @@ function setSelectedProvider(prov) {
 }
 
 function updateChatPlaceholder() {
-  const labels = {
-    gemini: 'Ngobrol sama Spooky (Gemini)...',
-    groq: 'Ngobrol sama Spooky (⚡ Groq)...',
-    openrouter: 'Ngobrol sama Spooky (🌐 OpenRouter)...'
-  };
-  $('chatInput').placeholder = labels[selectedProvider] || 'Ngobrol apa saja sama Spooky...';
+  const en = selectedLang === 'en';
+  const labels = en
+    ? {
+        gemini: 'Chat with Spooky (Gemini)...',
+        groq: 'Chat with Spooky (⚡ Groq)...',
+        openrouter: 'Chat with Spooky (🌐 OpenRouter)...'
+      }
+    : {
+        gemini: 'Ngobrol sama Spooky (Gemini)...',
+        groq: 'Ngobrol sama Spooky (⚡ Groq)...',
+        openrouter: 'Ngobrol sama Spooky (🌐 OpenRouter)...'
+      };
+  $('chatInput').placeholder = labels[selectedProvider] || (en ? 'Chat with Spooky...' : 'Ngobrol apa saja sama Spooky...');
 }
 
 document.querySelectorAll('#cfgProviderGroup .prio-pill').forEach((btn) => {
@@ -1901,6 +1948,7 @@ async function loadSettings() {
   $('cfgSoundToggle').checked = cfg.soundEnabled !== false;
   $('cfgAutoStartToggle').checked = !!cfg.autoStart;
   $('btnHeroSyncGcal').style.display = cfg.gcalIcsUrl ? 'flex' : 'none';
+  setSelectedLanguage(cfg.language || selectedLang);
   setSelectedProvider(cfg.aiProvider || 'gemini');
 }
 
@@ -1911,6 +1959,7 @@ $('btnSaveConfig').addEventListener('click', async () => {
   const gcalUrl = $('cfgGcalUrl').value.trim();
   await api.saveConfig({
     ...cfg,
+    language: selectedLang,
     aiProvider: selectedProvider,
     geminiApiKey: $('cfgApiKey').value.trim(),
     groqApiKey: $('cfgGroqKey').value.trim(),
@@ -1937,7 +1986,7 @@ $('btnSaveConfig').addEventListener('click', async () => {
 
 api.getConfig().then((cfg) => {
   selectedProvider = cfg.aiProvider || 'gemini';
-  updateChatPlaceholder();
+  setSelectedLanguage(cfg.language || selectedLang);
   if (cfg.gcalIcsUrl) {
     $('btnHeroSyncGcal').style.display = 'flex';
     runGCalSync(cfg.gcalIcsUrl, true);
@@ -1958,50 +2007,14 @@ window.spooky = {
 
 function pickOpeningGreeting() {
   const h = new Date().getHours();
-  const pools = {
-    morning: [
-      'Pagi! Siap beresin hari ini bareng aku? 👻✨',
-      'Halo pagi~ udah ngopi apa langsung gas nugas nih? 👻',
-      'Pagi yang cerah! Yuk cek ada agenda apa hari ini ✨',
-      'Spooky hadir! Semangat mulai harinya ya 👻💜',
-      'Bangun, bangun~ aku udah standby di pojok layar nih 👻'
-    ],
-    noon: [
-      'Siang! Jangan lupa makan dulu biar tetap fokus ya 👻✨',
-      'Yo! Aku udah standby nih, lagi sibuk apa hari ini? 👻',
-      'Halo siang~ butuh ditemenin nugas atau catat rapat? 👻💜',
-      'Tetap semangat siang-siang gini, ada yang bisa kubantu? ✨',
-      'Spooky melapor hadir! Mau lanjutin kerjaan apa nih? 👻'
-    ],
-    afternoon: [
-      'Sore~ lagi fokus ngebut apa lagi santai nih? 👻✨',
-      'Halo sore! Gimana progres hari ini, aman terkendali? 👻',
-      'Sore gini enaknya nyicil tugas biar malam bebas 👻💜',
-      'Yo, Spooky udah nongol! Ada kelas atau rapat sore ini? ✨',
-      'Semangat sore! Panggil aja kalau butuh bantuan ya 👻'
-    ],
-    night: [
-      'Malem~ mau lanjut nugas atau santai dulu nih? 👻✨',
-      'Halo malem! Aku siap nemenin di pojok layar ya 👻💜',
-      'Malem! Yuk cek bentar, ada deadline besok nggak nih? 👻',
-      'Santai aja, aku temenin kok malem ini ✨',
-      'Yo malem~ butuh dicatetin sesuatu atau ngobrol bentar? 👻'
-    ],
-    late: [
-      'Woi masih melek aja, jangan begadang kelamaan ya 👻🌙',
-      'Duh udah larut nih, kalau udah selesai langsung istirahat ya 👻',
-      'Lembur lagi? Aku temenin deh, tapi jangan lupa tidur 🌙✨',
-      'Hantu aja udah ngantuk lho, kamu masih kuat lanjut? 👻',
-      'Pelan-pelan aja malam ini, kesehatan tetap nomor satu ya 💜🌙'
-    ]
-  };
+  const pools = tr('greetings');
   const slot =
     h >= 5 && h < 11 ? 'morning'
       : h >= 11 && h < 15 ? 'noon'
         : h >= 15 && h < 19 ? 'afternoon'
           : h >= 19 && h < 23 ? 'night'
             : 'late';
-  const list = pools[slot];
+  const list = pools[slot] || pools.morning;
   const last = localStorage.getItem('spooky_last_greeting') || '';
   const candidates = list.filter((g) => g !== last);
   const picked = candidates[Math.floor(Math.random() * candidates.length)] || list[0];
@@ -2011,4 +2024,4 @@ function pickOpeningGreeting() {
 
 setMode('compact');
 loadTasks();
-setTimeout(() => showSpokenBubble(pickOpeningGreeting(), 'SPOOKY', 6500), 600);
+  setTimeout(() => showSpokenBubble(pickOpeningGreeting(), 'SPOOKY', 6500), 900);

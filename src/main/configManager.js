@@ -4,6 +4,7 @@ const path = require('path');
 const CONFIG_PATH = path.join(__dirname, '../../config.json');
 
 const DEFAULT_CONFIG = {
+  language: '',
   aiProvider: 'gemini',
   geminiApiKey: '',
   groqApiKey: '',
@@ -19,6 +20,17 @@ const DEFAULT_CONFIG = {
 };
 
 class ConfigManager {
+  static getLanguage() {
+    const cfg = ConfigManager.getConfig();
+    if (cfg.language === 'en' || cfg.language === 'id') return cfg.language;
+    try {
+      const loc = Intl.DateTimeFormat().resolvedOptions().locale || '';
+      return loc.toLowerCase().startsWith('id') ? 'id' : 'en';
+    } catch {
+      return 'en';
+    }
+  }
+
   static getConfig() {
     try {
       if (fs.existsSync(CONFIG_PATH)) {
