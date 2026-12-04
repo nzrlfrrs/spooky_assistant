@@ -1451,10 +1451,12 @@ function renderSessionOutput(data, isClass = false) {
     row.innerHTML =
       `<div class="action-item-title">` +
         `<div class="ai-task-name"></div>` +
-        `<div class="action-item-meta">${isClass ? '📚' : '👤'} ${assignee}${deadline ? ` • ⏰ ${deadline}` : ''}</div>` +
+        `<div class="action-item-meta"></div>` +
       `</div>` +
       `<button type="button" class="btn-add-action">+ Jadwal</button>`;
     row.querySelector('.ai-task-name').textContent = taskText;
+    row.querySelector('.action-item-meta').textContent =
+      `${isClass ? '📚' : '👤'} ${assignee}${deadline ? ` • ⏰ ${deadline}` : ''}`;
 
     const addBtn = row.querySelector('.btn-add-action');
     addBtn.addEventListener('click', async () => {
