@@ -18,5 +18,8 @@
   "license": "UNLICENSED",
   "devDependencies": {
     "electron": "^44.8.0"
+  },
+  "dependencies": {
+    "msedge-tts": "^2.1.1"
   }
 }

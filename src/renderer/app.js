@@ -332,12 +332,33 @@ function playReminderSound() {
 
 // Suara bicara Spooky (Neural Cute Indonesian TTS via Gemini, fallback browser TTS)
 let activeVoiceCtx = null;
+let activeHtmlAudio = null;
+
+function stopActiveVoice() {
+  if (activeVoiceCtx) {
+    activeVoiceCtx.close().catch(() => {});
+    activeVoiceCtx = null;
+  }
+  if (activeHtmlAudio) {
+    try {
+      activeHtmlAudio.pause();
+      activeHtmlAudio.src = '';
+    } catch {}
+    activeHtmlAudio = null;
+  }
+}
 
 function playPcmAudio(base64, mimeType = 'audio/l16; rate=24000') {
   try {
-    if (activeVoiceCtx) {
-      activeVoiceCtx.close().catch(() => {});
-      activeVoiceCtx = null;
+    stopActiveVoice();
+    if (/mpeg|mp3|ogg|wav/i.test(String(mimeType))) {
+      const audio = new Audio(`data:${mimeType};base64,${base64}`);
+      activeHtmlAudio = audio;
+      audio.onended = () => {
+        if (activeHtmlAudio === audio) activeHtmlAudio = null;
+      };
+      audio.play().catch(() => {});
+      return true;
     }
     const rateMatch = String(mimeType).match(/rate=(\d+)/i);
     const sampleRate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
