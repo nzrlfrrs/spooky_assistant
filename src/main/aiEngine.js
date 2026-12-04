@@ -264,32 +264,36 @@ Format JSON yang wajib dihasilkan:
     }
 
     if (apiKey) {
-      const prompt = `Kamu adalah AI Meeting Notetaker & Executive Butler profesional.
-Analisis percakapan/transkrip rapat berikut dan buatkan Minutes of Meeting (MoM) yang sangat terstruktur dalam format JSON murni:
+      const prompt = `Kamu adalah notulis rapat teknis yang sangat tajam, konkret, dan anti basa-basi.
+Analisis transkrip berikut dan buat notulensi dalam format JSON murni (tanpa markdown).
+
+ATURAN WAJIB:
+- DILARANG menulis gaya narasi pengamat seperti "Rapat ini membahas...", "Pembicara menekankan...", "Diskusi ini bertujuan...".
+- Langsung tulis FAKTA, KEPUTUSAN, ATURAN, ANGKA, NAMA FITUR, ALUR KONKRET, atau MASALAH SPESIFIK yang benar-benar disebut di transkrip.
+- DILARANG mengisi poin dengan definisi umum/teori buku teks yang tidak disebut secara spesifik.
+- Jika suatu bagian memang tidak ada di transkrip (misal tidak ada action item), kembalikan array kosong [].
 
 Transkrip Rapat:
 """
 ${transcript}
 """
 
-Hasilkan JSON dengan struktur persis berikut (tanpa blok markdown):
+Hasilkan JSON dengan struktur persis berikut:
 {
-  "summary": "Ringkasan eksekutif 2-3 kalimat mengenai hasil dan topik utama rapat.",
+  "summary": "Inti konkret hasil/keputusan rapat dalam 2-3 kalimat padat tanpa pembuka 'Rapat ini membahas...'.",
   "keyPoints": [
-    "Poin pembahasan penting 1",
-    "Poin pembahasan penting 2",
-    "Keputusan yang disepakati"
+    "Detail spesifik / keputusan / syarat / alur konkret 1 (pertahankan istilah, nama modul, angka, atau contoh persis dari pembicaraan)",
+    "Detail spesifik 2"
   ],
   "actionItems": [
     {
-      "task": "Tindakan / tugas spesifik yang harus dikerjakan",
-      "assignee": "Nama PIC / Semua Tim",
-      "deadline": "Perkiraan waktu deadline (contoh: 'Besok', 'Jumat ini', atau 'Minggu depan')"
+      "task": "Tugas konkret yang diminta di pembicaraan",
+      "assignee": "Nama PIC persis jika disebut, atau Umum",
+      "deadline": "Deadline persis jika disebut, atau kosongkan ''"
     }
   ],
   "aiSuggestions": [
-    "Saran strategis / tindak lanjut praktis dari hasil pembicaraan",
-    "Potensi risiko atau hal yang perlu diwaspadai"
+    "Tindak lanjut praktis yang langsung relevan dengan kasus spesifik di atas (bukan saran generik)"
   ]
 }`;
 
@@ -368,32 +372,32 @@ Hasilkan JSON dengan struktur persis berikut (tanpa blok markdown):
       };
     }
 
-    const prompt = `Kamu adalah AI Meeting Notetaker & Executive Butler profesional.
-Dengarkan rekaman audio rapat/diskusi ini dengan teliti (bisa berbahasa Indonesia, Inggris, atau campuran).
-Tugasmu:
-1. Buat transkrip yang bersih dan mudah dibaca dari isi pembicaraan.
-2. Buat Minutes of Meeting (MoM) yang terstruktur.
-3. Ekstrak semua action items / tugas yang perlu dikerjakan beserta perkiraan deadline-nya.
-4. Berikan saran strategis / tindak lanjut yang konkret berdasarkan pembicaraan.
+    const prompt = `Kamu adalah notulis rapat teknis yang sangat tajam, konkret, dan anti basa-basi.
+Dengarkan rekaman audio berikut dengan teliti (bahasa Indonesia, Inggris, atau campuran), lalu buat notulensi dalam JSON murni (tanpa markdown).
 
-Hasilkan JSON murni dengan struktur persis berikut (tanpa markdown):
+ATURAN WAJIB:
+- DILARANG memakai pembuka meta-narasi seperti "Rapat ini membahas...", "Pembicara menjelaskan...", "Diskusi ini bertujuan...".
+- Langsung tulis fakta, keputusan, syarat, nama fitur, alur, angka, atau contoh kasus konkret yang benar-benar diucapkan.
+- DILARANG menulis definisi umum atau teori generik yang tidak spesifik pada kasus di audio.
+- Jika tidak ada action item yang disebut, kembalikan actionItems: [].
+
+Hasilkan JSON dengan struktur persis berikut:
 {
   "transcript": "Transkrip rapi dari isi pembicaraan di audio.",
-  "summary": "Ringkasan eksekutif 2-3 kalimat mengenai inti rapat.",
+  "summary": "Inti konkret hasil/keputusan dalam 2-3 kalimat langsung (tanpa 'Rapat ini membahas...').",
   "keyPoints": [
-    "Poin pembahasan penting 1",
-    "Poin pembahasan penting 2"
+    "Fakta / keputusan / syarat / alur konkret 1",
+    "Fakta / keputusan / syarat / alur konkret 2"
   ],
   "actionItems": [
     {
-      "task": "Tugas spesifik yang harus dikerjakan",
-      "assignee": "Nama PIC atau Umum",
-      "deadline": "Perkiraan deadline (contoh: 'Besok jam 14:00', 'Jumat ini', atau 'Minggu depan')"
+      "task": "Tugas spesifik yang benar-benar disebut",
+      "assignee": "Nama PIC jika disebut, atau Umum",
+      "deadline": "Deadline persis jika disebut, atau ''"
     }
   ],
   "aiSuggestions": [
-    "Saran strategis / output rekomendasi dari pembicaraan",
-    "Hal penting yang perlu di-follow-up"
+    "Tindak lanjut spesifik yang relevan langsung dengan kasus di audio"
   ]
 }`;
 
@@ -659,32 +663,40 @@ Format JSON wajib:
       };
     }
 
-    const prompt = `Kamu adalah asisten belajar mahasiswa yang cerdas dan jago menjelaskan materi kuliah dengan bahasa Indonesia yang jelas dan runtut.
-Analisis seluruh bahan kelas online berikut (rekaman suara dosen, tangkapan layar slide/kode, dan/atau catatan teks) lalu buat Catatan Kuliah terstruktur dalam format JSON murni tanpa markdown:
+    const hasSlides = Array.isArray(slides) && slides.length > 0;
+    const prompt = `Kamu adalah notulis sesi kuliah/proyek yang super tajam, spesifik, dan praktis.
+Analisis seluruh bahan berikut (audio, tangkapan layar slide/kode jika ada, dan/atau transkrip) lalu buat catatan terstruktur dalam JSON murni tanpa markdown.
+
+ATURAN KERAS (WAJIB PATUHI):
+1. DILARANG memakai gaya esai/pengamat seperti "Materi ini membahas tentang...", "Dosen menekankan bahwa...", "Sesi ini bertujuan...". Langsung tulis poin faktual, aturan, contoh kasus, atau arahan teknisnya.
+2. DILARANG menulis definisi kamus/buku teks umum (contoh buruk: "Workflow: Urutan langkah-langkah..."). Semua isi "concepts" WAJIB berupa detail spesifik, syarat, pengecualian, alur nyata, atau contoh kasus yang benar-benar disebut di sesi ini (misal: platform apa, peran siapa, komponen apa yang wajib masuk).
+3. Jangan memaksakan semuanya jadi "materi teori" — jika sesinya adalah arahan tugas/review proyek/diskusi teknis, catat persis arahan dan ketentuannya.
+4. Field "codeAndSlides" HANYA diisi jika ada tangkapan layar slide/kode atau potongan kode eksplisit yang dibahas. Jika tidak ada slide/kode (${hasSlides ? 'ada slide terlampir' : 'TIDAK ada slide terlampir'}), kembalikan array kosong [].
+5. Pertanyaan "quiz" WAJIB berbasis skenario/ketentuan spesifik yang dibahas di sesi ini, bukan pertanyaan teori umum.
 ${transcript ? `\nCatatan/Transkrip Teks:\n"""\n${transcript}\n"""` : ''}
 
 Hasilkan JSON dengan struktur persis berikut:
 {
-  "title": "Judul topik materi kuliah yang spesifik",
-  "transcript": "Transkrip rapi dari penjelasan dosen jika ada audio, atau kosong jika tidak ada audio",
-  "summary": "Ringkasan materi 2-4 kalimat yang mudah dipahami",
+  "title": "Judul topik spesifik sesuai inti pembahasan",
+  "transcript": "Transkrip rapi dari audio jika ada audio, atau kosongkan '' jika tidak ada audio",
+  "summary": "2-3 kalimat langsung ke inti arahan/kesimpulan spesifik (tanpa 'Materi ini membahas...' atau 'Dosen menjelaskan...')",
   "concepts": [
-    "Konsep / istilah penting 1: penjelasan singkat",
-    "Konsep / istilah penting 2: penjelasan singkat"
+    "Topik/Aturan Spesifik 1: detail konkret, syarat, alur, atau contoh nyata yang disebut di sesi ini",
+    "Topik/Aturan Spesifik 2: detail konkret, pengecualian, atau komponen spesifik yang disebut"
   ],
   "codeAndSlides": [
-    "Penjelasan kode, rumus, atau isi slide yang terlihat di tangkapan layar"
+    "Penjelasan spesifik kode/rumus/slide dari gambar layar (kosongkan [] jika tidak ada slide/kode)"
   ],
   "assignments": [
     {
-      "task": "PR, kuis, atau tugas kuliah yang disebutkan",
-      "deadline": "Perkiraan deadline jika disebutkan"
+      "task": "Tugas, presentasi, atau kewajiban spesifik yang disebut (kosongkan [] jika tidak ada)",
+      "deadline": "Deadline persis jika disebut, atau ''"
     }
   ],
   "quiz": [
     {
-      "question": "Pertanyaan latihan untuk menguji pemahaman materi ini",
-      "answer": "Jawaban singkat dan tepat"
+      "question": "Pertanyaan cek pemahaman berbasis kasus/aturan spesifik dari sesi ini",
+      "answer": "Jawaban singkat dan persis sesuai konteks sesi"
     }
   ]
 }`;
@@ -757,10 +769,12 @@ Hasilkan JSON dengan struktur persis berikut:
     }
 
     const prompt = isClass
-      ? `Kamu sedang mencatat potongan audio Bagian ${partNumber} dari sesi kelas online panjang. ` +
-        `Tuliskan ringkasan poin materi, istilah penting, kode/rumus yang disebut, dan tugas/PR (jika ada) dari potongan audio ini dalam bahasa Indonesia yang padat dan akurat (maksimal 250 kata, format poin bullet, tanpa kata pengantar).`
-      : `Kamu sedang mencatat potongan audio Bagian ${partNumber} dari rapat panjang. ` +
-        `Tuliskan ringkasan pembahasan, keputusan, dan action item/PIC/deadline (jika ada) dari potongan audio ini dalam bahasa Indonesia yang padat dan akurat (maksimal 250 kata, format poin bullet, tanpa kata pengantar).`;
+      ? `Catat potongan audio Bagian ${partNumber} dari sesi kelas/diskusi teknis. ` +
+        `Tulis langsung poin faktual, aturan spesifik, nama fitur/komponen, contoh kasus nyata, kode/rumus, dan tugas yang diucapkan (maksimal 250 kata, format bullet). ` +
+        `DILARANG menulis definisi kamus umum atau pembuka seperti "Dosen membahas..." / "Materi ini menjelaskan...".`
+      : `Catat potongan audio Bagian ${partNumber} dari rapat. ` +
+        `Tulis langsung fakta spesifik, keputusan, syarat, angka, dan action item/PIC/deadline yang diucapkan (maksimal 250 kata, format bullet). ` +
+        `DILARANG memakai pembuka seperti "Rapat membahas..." atau kalimat umum.`;
 
     for (const model of GEMINI_MODELS) {
       try {

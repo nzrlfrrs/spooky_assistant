@@ -1398,13 +1398,14 @@ function renderSessionOutput(data, isClass = false) {
   $('momOutputCard').style.display = 'flex';
 
   $('momOutputTitle').textContent = isClass
-    ? `🎓 CATATAN KELAS${data.title ? `: ${data.title}` : ''}`
+    ? `🎓 CATATAN SESI${data.title ? `: ${data.title}` : ''}`
     : '📋 HASIL NOTULENSI (MoM)';
-  $('momSumHeading').textContent = isClass ? '📌 Ringkasan Materi' : '📌 Ringkasan';
-  $('momKpHeading').textContent = isClass ? '🧠 Konsep & Istilah Penting' : '💡 Poin utama';
-  $('momAiHeading').textContent = isClass ? '✅ PR & Tugas Kuliah' : '✅ Action items';
+  $('momSumHeading').textContent = isClass ? '📌 Inti Pembahasan' : '📌 Ringkasan';
+  $('momKpHeading').textContent = isClass ? '🎯 Poin Spesifik & Ketentuan' : '💡 Poin utama';
+  $('momAiHeading').textContent = isClass ? '✅ Tugas & Tindak Lanjut' : '✅ Action items';
 
-  $('momCodeBlock').style.display = isClass ? 'flex' : 'none';
+  const hasCodeNotes = isClass && Array.isArray(data.codeAndSlides) && data.codeAndSlides.length > 0;
+  $('momCodeBlock').style.display = hasCodeNotes ? 'flex' : 'none';
   $('momQuizBlock').style.display = isClass ? 'flex' : 'none';
   $('momSugBlock').style.display = isClass ? 'none' : 'flex';
 
@@ -1526,19 +1527,19 @@ function buildMoMMarkdown(data, transcriptText = '', isClass = false) {
   const stamp = now.toLocaleString('id-ID', { dateStyle: 'full', timeStyle: 'short' });
   const lines = isClass
     ? [
-        `# Catatan Kelas: ${data.title || 'Sesi Kuliah'} (Spooky AI)`,
+        `# Catatan Sesi: ${data.title || 'Sesi Kuliah'} (Spooky AI)`,
         `> Dicatat pada: ${stamp}`,
         '',
-        '## Ringkasan Materi',
+        '## Inti Pembahasan',
         data.summary || '-',
         '',
-        '## Konsep & Istilah Penting',
-        ...((data.concepts || []).length ? data.concepts.map((c) => `- ${c}`) : ['- (Tidak ada konsep tercatat)']),
+        '## Poin Spesifik & Ketentuan',
+        ...((data.concepts || []).length ? data.concepts.map((c) => `- ${c}`) : ['- (Tidak ada poin tercatat)']),
+        ...((data.codeAndSlides || []).length
+          ? ['', '## Penjelasan Kode & Slide Layar', ...data.codeAndSlides.map((c) => `- ${c}`)]
+          : []),
         '',
-        '## Penjelasan Kode & Slide Layar',
-        ...((data.codeAndSlides || []).length ? data.codeAndSlides.map((c) => `- ${c}`) : ['- (Tidak ada slide/kode tertangkap)']),
-        '',
-        '## PR & Tugas Kuliah',
+        '## Tugas & Tindak Lanjut',
         ...((data.assignments || []).length
           ? data.assignments.map((a) =>
               typeof a === 'string'
