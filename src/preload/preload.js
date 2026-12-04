@@ -4,7 +4,18 @@ contextBridge.exposeInMainWorld('ghostAPI', {
   // Window & Movement
   getWindowPos: () => ipcRenderer.invoke('get-window-pos'),
   setWindowPos: (pos) => ipcRenderer.send('set-window-pos', pos),
+  snapToNearestEdge: () => ipcRenderer.invoke('snap-to-nearest-edge'),
   setWindowMode: (mode) => ipcRenderer.send('set-window-mode', mode),
+  onCursorPos: (callback) => {
+    const sub = (event, pt) => callback(pt);
+    ipcRenderer.on('cursor-pos', sub);
+    return () => ipcRenderer.removeListener('cursor-pos', sub);
+  },
+  onDockSide: (callback) => {
+    const sub = (event, side) => callback(side);
+    ipcRenderer.on('dock-side', sub);
+    return () => ipcRenderer.removeListener('dock-side', sub);
+  },
   setIgnoreMouseEvents: (ignore, options) => {
     ipcRenderer.send('set-ignore-mouse-events', ignore, options);
   },

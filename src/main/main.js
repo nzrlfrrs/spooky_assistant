@@ -28,7 +28,9 @@ let mainWindow = null;
 let taskManager = null;
 let jarvis = null;
 let tray = null;
-let currentWindowMode = 'compact'; // 'compact' | 'expanded'
+let cursorPollInterval = null;
+let lastCursorKey = '';
+let currentWindowMode = 'compact';
 
 function createDummyTrayIcon() {
   const iconBase64 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAA0SURBVDhPY2AYBeMAsgQGB4f/UIwN4FI86v6PA5BhGDB4uNEMgBvG4fT/j0M/YfD/0QxAAQBwWw9R1j2+kAAAAABJRU5ErkJggg==';
@@ -130,7 +132,26 @@ function resetGhostPosition() {
   const { width, height } = primaryDisplay.workAreaSize;
   const [w, h] = mainWindow.getSize();
   mainWindow.setPosition(Math.max(0, width - w), Math.max(0, height - h));
+  mainWindow.webContents.send('dock-side', 'right');
   if (!mainWindow.isVisible()) mainWindow.show();
+}
+
+function startGlobalCursorTracker() {
+  if (cursorPollInterval) clearInterval(cursorPollInterval);
+  cursorPollInterval = setInterval(() => {
+    if (!mainWindow || mainWindow.isDestroyed() || !mainWindow.isVisible()) return;
+    if (currentWindowMode !== 'compact') return;
+    try {
+      const pt = screen.getCursorScreenPoint();
+      const [winX, winY] = mainWindow.getPosition();
+      const rx = pt.x - winX;
+      const ry = pt.y - winY;
+      const key = `${rx},${ry}`;
+      if (key === lastCursorKey) return;
+      lastCursorKey = key;
+      mainWindow.webContents.send('cursor-pos', { x: rx, y: ry });
+    } catch {}
+  }, 80);
 }
 
 function updateTrayMenu() {
@@ -196,6 +217,34 @@ ipcMain.on('set-window-pos', (event, { x, y }) => {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.setPosition(Math.round(x), Math.round(y));
   }
+});
+
+ipcMain.handle('snap-to-nearest-edge', async () => {
+  if (!mainWindow || mainWindow.isDestroyed()) return { side: 'right' };
+  const bounds = mainWindow.getBounds();
+  const display = screen.getDisplayMatching(bounds);
+  const wa = display.workArea;
+  const centerX = bounds.x + bounds.width / 2;
+  const side = centerX < wa.x + wa.width / 2 ? 'left' : 'right';
+  const targetX = side === 'left' ? wa.x : wa.x + wa.width - bounds.width;
+  const startX = bounds.x;
+  const targetY = Math.max(wa.y, Math.min(bounds.y, wa.y + wa.height - bounds.height));
+
+  if (Math.abs(targetX - startX) <= 2 && Math.abs(targetY - bounds.y) <= 2) {
+    mainWindow.setPosition(Math.round(targetX), Math.round(targetY));
+    return { side };
+  }
+
+  const steps = 16;
+  for (let i = 1; i <= steps; i++) {
+    if (!mainWindow || mainWindow.isDestroyed()) break;
+    const t = 1 - Math.pow(1 - i / steps, 3);
+    const nx = Math.round(startX + (targetX - startX) * t);
+    const ny = Math.round(bounds.y + (targetY - bounds.y) * t);
+    mainWindow.setPosition(nx, ny);
+    await new Promise((r) => setTimeout(r, 16));
+  }
+  return { side };
 });
 
 // Window resize handler (Compact floating ghost vs Expanded dashboard)
@@ -441,6 +490,7 @@ ipcMain.handle('get-version', () => {
 
 app.whenReady().then(() => {
   createWindow();
+  startGlobalCursorTracker();
 
   // Shortcut cadangan global: Ctrl+Shift+S untuk langsung panggil Jarvis dari app mana saja
   globalShortcut.register('CommandOrControl+Shift+S', () => {
@@ -469,6 +519,7 @@ app.on('window-all-closed', () => {
 });
 
 app.on('will-quit', () => {
+  if (cursorPollInterval) clearInterval(cursorPollInterval);
   globalShortcut.unregisterAll();
   if (jarvis) jarvis.stopWakeListener();
 });
