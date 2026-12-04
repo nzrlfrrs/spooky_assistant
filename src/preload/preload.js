@@ -73,6 +73,11 @@ contextBridge.exposeInMainWorld('ghostAPI', {
     ipcRenderer.on('jarvis-wake', sub);
     return () => ipcRenderer.removeListener('jarvis-wake', sub);
   },
+  onSpotifyComment: (callback) => {
+    const sub = (event, data) => callback(data);
+    ipcRenderer.on('spotify-comment', sub);
+    return () => ipcRenderer.removeListener('spotify-comment', sub);
+  },
 
   // Config
   getConfig: () => ipcRenderer.invoke('config-get'),
