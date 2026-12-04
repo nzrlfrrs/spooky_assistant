@@ -409,23 +409,8 @@ async function speakText(text, preloadedAudio = null, onStart = null) {
     }
   } catch {}
 
-  // 3. Fallback lokal jika offline
   if (onStart) onStart();
-  try {
-    if (!window.speechSynthesis) return;
-    window.speechSynthesis.cancel();
-    const utt = new SpeechSynthesisUtterance(clean);
-    const voices = window.speechSynthesis.getVoices();
-    const cuteVoice =
-      voices.find((v) => /id[-_]/i.test(v.lang) && /gadis|google|female/i.test(v.name)) ||
-      voices.find((v) => /id[-_]/i.test(v.lang)) ||
-      voices.find((v) => /zira|google|female/i.test(v.name));
-    if (cuteVoice) utt.voice = cuteVoice;
-    utt.lang = cuteVoice ? cuteVoice.lang : 'id-ID';
-    utt.rate = 1.08;
-    utt.pitch = 1.48;
-    window.speechSynthesis.speak(utt);
-  } catch {}
+  playSynthSeq([{ f: 660, fEnd: 940, at: 0, dur: 0.07, type: 'sine', v: 0.028 }]);
 }
 
 // ---------- Selebrasi 3D volumetrik (muter 360° kayak gelas tanpa gepeng) ----------
