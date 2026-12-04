@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const EventEmitter = require('events');
+const ConfigManager = require('./configManager');
 
 const NOTIFY_FLAGS = [
   'notified7d',
@@ -248,9 +249,17 @@ class TaskManager extends EventEmitter {
     if (!tierBuckets.size && !overdueTasks.length) return false;
     this.saveToFile();
 
+    const en = ConfigManager.getLanguage() === 'en';
+    const tierEn = {
+      notified7d: 'in 7 days',
+      notified3d: 'in 3 days',
+      notified1d: 'tomorrow (D-1)',
+      notified3h: 'in ≤3 hours',
+      notified1h: 'in ≤1 hour'
+    };
     const formatTitles = (list) => {
       const shown = list.slice(0, 3).map((t) => `"${t.title}"`).join(', ');
-      return list.length > 3 ? `${shown}, +${list.length - 3} lainnya` : shown;
+      return list.length > 3 ? `${shown}, +${list.length - 3} ${en ? 'more' : 'lainnya'}` : shown;
     };
 
     const messages = [];
@@ -258,27 +267,42 @@ class TaskManager extends EventEmitter {
 
     tierBuckets.forEach(({ tier, items }) => {
       totalCount += items.length;
+      const lbl = en ? tierEn[tier.key] : tier.label;
       if (items.length === 1) {
         const { task, diffMinutes } = items[0];
-        const when = tier.key === 'notified1h' ? `${diffMinutes} menit lagi` : tier.label;
-        messages.push(`Tugas "${task.title}" deadline ${when}`);
+        const when = tier.key === 'notified1h'
+          ? (en ? `in ${diffMinutes} min` : `${diffMinutes} menit lagi`)
+          : lbl;
+        messages.push(en ? `Task "${task.title}" due ${when}` : `Tugas "${task.title}" deadline ${when}`);
       } else {
-        messages.push(`${items.length} tugas ${tier.label} (${formatTitles(items.map((i) => i.task))})`);
+        messages.push(
+          en
+            ? `${items.length} tasks due ${lbl} (${formatTitles(items.map((i) => i.task))})`
+            : `${items.length} tugas ${lbl} (${formatTitles(items.map((i) => i.task))})`
+        );
       }
     });
 
     if (overdueTasks.length === 1) {
       totalCount += 1;
-      messages.push(`"${overdueTasks[0].title}" sudah lewat deadline`);
+      messages.push(
+        en
+          ? `"${overdueTasks[0].title}" is past its deadline`
+          : `"${overdueTasks[0].title}" sudah lewat deadline`
+      );
     } else if (overdueTasks.length > 1) {
       totalCount += overdueTasks.length;
-      messages.push(`${overdueTasks.length} tugas lewat deadline hari ini (${formatTitles(overdueTasks)})`);
+      messages.push(
+        en
+          ? `${overdueTasks.length} overdue tasks today (${formatTitles(overdueTasks)})`
+          : `${overdueTasks.length} tugas lewat deadline hari ini (${formatTitles(overdueTasks)})`
+      );
     }
 
     const combined =
       messages.length === 1
         ? `${messages[0]}! 👻⏰`
-        : `Pengingat jadwal: ${messages.join(' • ')}! 👻⏰`;
+        : `${en ? 'Schedule reminder' : 'Pengingat jadwal'}: ${messages.join(' • ')}! 👻⏰`;
 
     this.emit('reminder', {
       count: totalCount,
@@ -289,6 +313,7 @@ class TaskManager extends EventEmitter {
   }
 
   emitDailyBriefing() {
+    const en = ConfigManager.getLanguage() === 'en';
     const now = new Date();
     const todayStr = ymd(now);
     const tomorrowStr = ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
@@ -316,20 +341,36 @@ class TaskManager extends EventEmitter {
 
     const preview = (list) => {
       const names = list.slice(0, 2).map((t) => `"${t.title}"`).join(', ');
-      return list.length > 2 ? `${names}, +${list.length - 2} lainnya` : names;
+      return list.length > 2 ? `${names}, +${list.length - 2} ${en ? 'more' : 'lainnya'}` : names;
     };
 
     const parts = [];
-    if (todayTasks.length) parts.push(`hari ini ${todayTasks.length} tugas (${preview(todayTasks)})`);
-    if (tomorrowTasks.length) parts.push(`besok ${tomorrowTasks.length} deadline (${preview(tomorrowTasks)})`);
+    if (todayTasks.length) {
+      parts.push(
+        en
+          ? `${todayTasks.length} today (${preview(todayTasks)})`
+          : `hari ini ${todayTasks.length} tugas (${preview(todayTasks)})`
+      );
+    }
+    if (tomorrowTasks.length) {
+      parts.push(
+        en
+          ? `${tomorrowTasks.length} tomorrow (${preview(tomorrowTasks)})`
+          : `besok ${tomorrowTasks.length} deadline (${preview(tomorrowTasks)})`
+      );
+    }
     if (upcomingMajor.length) {
       const first = upcomingMajor.sort((a, b) => a.daysLeft - b.daysLeft)[0];
-      parts.push(`tugas besar H-${first.daysLeft}: "${first.task.title}"`);
+      parts.push(
+        en
+          ? `major deadline in ${first.daysLeft}d: "${first.task.title}"`
+          : `tugas besar H-${first.daysLeft}: "${first.task.title}"`
+      );
     }
 
     this.emit('reminder', {
       count: todayTasks.length + tomorrowTasks.length + upcomingMajor.length,
-      message: `Rekap jadwal: ${parts.join(' • ')}! 👻📋`,
+      message: `${en ? 'Daily briefing' : 'Rekap jadwal'}: ${parts.join(' • ')}! 👻📋`,
       type: 'briefing'
     });
     return true;

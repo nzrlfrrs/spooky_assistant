@@ -174,11 +174,12 @@ function startGlobalCursorTracker() {
 
 function updateTrayMenu() {
   if (!tray) return;
+  const en = ConfigManager.getLanguage() === 'en';
   const contextMenu = Menu.buildFromTemplate([
     { label: 'Spooky - Smart Ghost Assistant', enabled: false },
     { type: 'separator' },
     {
-      label: 'Buka Dashboard',
+      label: en ? 'Open Dashboard' : 'Buka Dashboard',
       click: () => {
         if (mainWindow) {
           if (!mainWindow.isVisible()) mainWindow.show();
@@ -187,40 +188,43 @@ function updateTrayMenu() {
       }
     },
     {
-      label: 'Sembunyikan / Munculkan (Ctrl+Shift+H)',
+      label: en ? 'Hide / Show (Ctrl+Shift+H)' : 'Sembunyikan / Munculkan (Ctrl+Shift+H)',
       click: () => toggleWindowVisibility()
     },
     {
-      label: 'Posisikan ke Pojok Kanan Bawah',
+      label: en ? 'Reset to Bottom Right' : 'Posisikan ke Pojok Kanan Bawah',
       click: () => resetGhostPosition()
     },
     { type: 'separator' },
-    { label: 'Keluar', click: () => app.quit() }
+    { label: en ? 'Quit' : 'Keluar', click: () => app.quit() }
   ]);
   tray.setContextMenu(contextMenu);
 }
 
 ipcMain.on('ghost-context-menu', (event, isPeeking) => {
   if (!mainWindow || mainWindow.isDestroyed()) return;
+  const en = ConfigManager.getLanguage() === 'en';
   const menu = Menu.buildFromTemplate([
     {
-      label: 'Buka Dashboard',
+      label: en ? 'Open Dashboard' : 'Buka Dashboard',
       click: () => mainWindow.webContents.send('expand-dashboard')
     },
     {
-      label: isPeeking ? 'Munculkan Penuh' : 'Minggir ke Pinggir (Ngintip)',
+      label: isPeeking
+        ? (en ? 'Wake Up' : 'Munculkan Penuh')
+        : (en ? 'Peek at Screen Edge' : 'Minggir ke Pinggir (Ngintip)'),
       click: () => mainWindow.webContents.send('toggle-peek')
     },
     {
-      label: 'Sembunyikan ke Tray (Ctrl+Shift+H)',
+      label: en ? 'Hide to Tray (Ctrl+Shift+H)' : 'Sembunyikan ke Tray (Ctrl+Shift+H)',
       click: () => mainWindow.hide()
     },
     {
-      label: 'Posisikan ke Pojok Kanan Bawah',
+      label: en ? 'Reset to Bottom Right' : 'Posisikan ke Pojok Kanan Bawah',
       click: () => resetGhostPosition()
     },
     { type: 'separator' },
-    { label: 'Keluar', click: () => app.quit() }
+    { label: en ? 'Quit' : 'Keluar', click: () => app.quit() }
   ]);
   menu.popup({ window: mainWindow });
 });
@@ -491,6 +495,7 @@ ipcMain.handle('config-save', (event, newConfig) => {
       else jarvis.stopWakeListener();
     }
     applyAutoStart(!!saved.config.autoStart);
+    updateTrayMenu();
   }
   return saved;
 });
