@@ -139,10 +139,10 @@
 
       <nav class="dash-nav-tabs" id="dashNav">
         <span class="tab-indicator" id="tabIndicator"></span>
-        <button class="nav-tab active" data-tab="tabTasks"><span class="tab-icon">📜</span><span>Tugas</span></button>
-        <button class="nav-tab" data-tab="tabMeeting"><span class="tab-icon">🎙️</span><span>Sesi</span></button>
-        <button class="nav-tab" data-tab="tabChat"><span class="tab-icon">💬</span><span>Tanya</span></button>
-        <button class="nav-tab" data-tab="tabSettings"><span class="tab-icon">⚙️</span><span>Atur</span></button>
+        <button class="nav-tab active" data-tab="tabTasks"><span class="tab-icon">📜</span><span data-i18n="tabTasks">Tugas</span></button>
+        <button class="nav-tab" data-tab="tabMeeting"><span class="tab-icon">🎙️</span><span data-i18n="tabSession">Sesi</span></button>
+        <button class="nav-tab" data-tab="tabChat"><span class="tab-icon">💬</span><span data-i18n="tabChat">Tanya</span></button>
+        <button class="nav-tab" data-tab="tabSettings"><span class="tab-icon">⚙️</span><span data-i18n="tabSettings">Atur</span></button>
       </nav>
 
       <div class="dash-content">
@@ -178,30 +178,30 @@
 
           <div class="task-add-bar">
             <button type="button" class="btn-mic-cmd" id="btnAddManual" title="Pilih tanggal & jam manual">📅</button>
-            <input type="text" id="taskNaturalInput" class="glass-input" placeholder='Contoh: "Kumpul tugas 30 Nov jam 2 siang"' />
-            <button class="btn-primary" id="btnAddTask">✨ Tambah</button>
+            <input type="text" id="taskNaturalInput" class="glass-input" data-i18n-placeholder="taskPlaceholder" placeholder='Contoh: "Kumpul tugas 30 Nov jam 2 siang"' />
+            <button class="btn-primary" id="btnAddTask" data-i18n="btnAddTask">✨ Tambah</button>
           </div>
         </div>
 
         <!-- ========== TAB: NOTULENSI MEETING ========== -->
         <div class="tab-pane" id="tabMeeting">
           <div class="session-mode-row" id="sessionModeRow">
-            <button type="button" class="source-pill active" data-mode="meeting">🎙️ Mode Rapat (MoM)</button>
-            <button type="button" class="source-pill" data-mode="class">🎓 Mode Kelas Online</button>
+            <button type="button" class="source-pill active" data-mode="meeting" data-i18n="modeMeeting">🎙️ Mode Rapat (MoM)</button>
+            <button type="button" class="source-pill" data-mode="class" data-i18n="modeClass">🎓 Mode Kelas Online</button>
           </div>
 
           <div class="meeting-control-card">
             <div class="meeting-status-row">
               <div class="meeting-live-badge" id="meetingBadge">
                 <span class="rec-dot"></span>
-                <span id="meetingStatusLabel">Siap Merekam</span>
+                <span id="meetingStatusLabel" data-i18n="statusReady">Siap Merekam</span>
               </div>
               <div class="meeting-timer" id="meetingTimer">00:00</div>
             </div>
 
             <div class="audio-source-row" id="audioSourceRow">
-              <button type="button" class="source-pill active" data-source="mic">🎙️ Mikrofon (Offline)</button>
-              <button type="button" class="source-pill" data-source="both">🖥️ Sistem + Mic (Zoom/Meet)</button>
+              <button type="button" class="source-pill active" data-source="mic" data-i18n="srcMic">🎙️ Mikrofon (Offline)</button>
+              <button type="button" class="source-pill" data-source="both" data-i18n="srcBoth">🖥️ Sistem + Mic (Zoom/Meet)</button>
             </div>
 
             <canvas class="audio-wave-canvas" id="audioWaveCanvas" width="380" height="45"></canvas>
@@ -214,8 +214,8 @@
             </div>
 
             <div class="class-tools-row" id="classToolsRow" style="display: none;">
-              <button type="button" class="btn-secondary class-tool-btn" id="btnCaptureSlide">📸 Tangkap Slide/Kode</button>
-              <button type="button" class="btn-secondary class-tool-btn" id="btnExplainNow">❓ Jelasin Barusan</button>
+              <button type="button" class="btn-secondary class-tool-btn" id="btnCaptureSlide" data-i18n="btnCaptureSlide">📸 Tangkap Slide/Kode</button>
+              <button type="button" class="btn-secondary class-tool-btn" id="btnExplainNow" data-i18n="btnExplainNow">❓ Jelasin Barusan</button>
             </div>
 
             <div class="slide-thumbs-strip" id="slideThumbsStrip" style="display: none;"></div>
@@ -263,27 +263,35 @@
         <!-- ========== TAB: TANYA SPOOKY ========== -->
         <div class="tab-pane" id="tabChat">
           <div class="chat-history" id="chatHistory">
-            <div class="chat-msg bot"><div class="msg-bubble">Haii! Aku Spooky 👻 Lagi santai atau lagi sibuk nih? Ngobrol yuk!</div></div>
+            <div class="chat-msg bot"><div class="msg-bubble" id="chatWelcomeBubble" data-i18n="chatWelcome">Haii! Aku Spooky 👻 Lagi santai atau lagi sibuk nih? Ngobrol yuk!</div></div>
           </div>
           <div class="quick-prompts-row">
-            <span class="prompt-chip" data-prompt="Lagi bosen nih, kasih ide kegiatan santai yang seru dong!">Lagi bosen</span>
-            <span class="prompt-chip" data-prompt="Hari ini aku ada jadwal atau tugas apa aja ya?">Cek jadwalku</span>
-            <span class="prompt-chip" data-prompt="Ceritain 1 fakta unik random yang jarang orang tahu!">Fakta unik</span>
+            <span class="prompt-chip" id="chipBored" data-i18n="chipBored" data-prompt="Lagi bosen nih, kasih ide kegiatan santai yang seru dong!">Lagi bosen</span>
+            <span class="prompt-chip" id="chipSchedule" data-i18n="chipSchedule" data-prompt="Hari ini aku ada jadwal atau tugas apa aja ya?">Cek jadwalku</span>
+            <span class="prompt-chip" id="chipFact" data-i18n="chipFact" data-prompt="Ceritain 1 fakta unik random yang jarang orang tahu!">Fakta unik</span>
           </div>
           <div class="chat-input-row">
             <button type="button" class="btn-mic-cmd" id="btnVoiceCmd" title="Perintah suara ke Spooky">🎙️</button>
             <input type="text" id="chatInput" placeholder="Ngobrol atau suruh Spooky (misal: buka chrome)..." class="glass-input" />
-            <button class="btn-primary" id="btnSendChat">Kirim</button>
+            <button class="btn-primary" id="btnSendChat" data-i18n="btnSend">Kirim</button>
           </div>
         </div>
 
         <!-- ========== TAB: PENGATURAN ========== -->
         <div class="tab-pane" id="tabSettings">
           <div class="settings-card">
-            <div class="settings-title">Otak AI & Pengaturan</div>
+            <div class="settings-title" data-i18n="settingsTitle">Otak AI & Pengaturan</div>
 
             <div class="setting-item">
-              <label class="setting-label">Provider Chat AI</label>
+              <label class="setting-label" data-i18n="lblLanguage">Bahasa / Language</label>
+              <div class="prio-group" id="cfgLangGroup">
+                <button type="button" class="prio-pill active" data-lang="id">🇮🇩 Indonesia</button>
+                <button type="button" class="prio-pill" data-lang="en">🇬🇧 English</button>
+              </div>
+            </div>
+
+            <div class="setting-item">
+              <label class="setting-label" data-i18n="lblProvider">Provider Chat AI</label>
               <div class="prio-group" id="cfgProviderGroup">
                 <button type="button" class="prio-pill active" data-provider="gemini">✨ Gemini</button>
                 <button type="button" class="prio-pill" data-provider="groq">⚡ Groq</button>
@@ -339,26 +347,26 @@
             </div>
 
             <div class="setting-item row">
-              <label class="setting-label">🎙️ Panggil "Spooky" tanpa tombol (Jarvis)</label>
+              <label class="setting-label" data-i18n="lblJarvis">🎙️ Panggil "Spooky" tanpa tombol (Jarvis)</label>
               <label class="switch-toggle"><input type="checkbox" id="cfgJarvisToggle" checked /><span class="slider"></span></label>
             </div>
 
             <div class="setting-item row">
-              <label class="setting-label">🗣️ Suara bicara Spooky (TTS)</label>
+              <label class="setting-label" data-i18n="lblTts">🗣️ Suara bicara Spooky (TTS)</label>
               <label class="switch-toggle"><input type="checkbox" id="cfgTtsToggle" checked /><span class="slider"></span></label>
             </div>
 
             <div class="setting-item row">
-              <label class="setting-label">🔔 Efek suara & pengingat</label>
+              <label class="setting-label" data-i18n="lblSound">🔔 Efek suara & pengingat</label>
               <label class="switch-toggle"><input type="checkbox" id="cfgSoundToggle" checked /><span class="slider"></span></label>
             </div>
 
             <div class="setting-item row">
-              <label class="setting-label">🚀 Jalankan otomatis saat Windows nyala</label>
+              <label class="setting-label" data-i18n="lblAutoStart">🚀 Jalankan otomatis saat Windows nyala</label>
               <label class="switch-toggle"><input type="checkbox" id="cfgAutoStartToggle" /><span class="slider"></span></label>
             </div>
 
-            <button class="btn-primary full-width" id="btnSaveConfig">Simpan Pengaturan</button>
+            <button class="btn-primary full-width" id="btnSaveConfig" data-i18n="btnSaveConfig">Simpan Pengaturan</button>
           </div>
         </div>
 
@@ -392,18 +400,18 @@
             </div>
           </div>
           <div class="edit-field">
-            <label class="setting-label">Skala & Pengingat</label>
+            <label class="setting-label" data-i18n="lblPriority">Skala & Pengingat</label>
             <div class="prio-group" id="editPrioGroup">
-              <button type="button" class="prio-pill" data-prio="low">Santai</button>
-              <button type="button" class="prio-pill" data-prio="medium">Sedang</button>
-              <button type="button" class="prio-pill" data-prio="high">Tinggi</button>
-              <button type="button" class="prio-pill" data-prio="critical">🔥 Besar</button>
+              <button type="button" class="prio-pill" data-prio="low" data-i18n="prioLow">Santai</button>
+              <button type="button" class="prio-pill" data-prio="medium" data-i18n="prioMed">Sedang</button>
+              <button type="button" class="prio-pill" data-prio="high" data-i18n="prioHigh">Tinggi</button>
+              <button type="button" class="prio-pill" data-prio="critical" data-i18n="prioCrit">🔥 Besar</button>
             </div>
             <div class="setting-hint" id="editPrioHint">Pengingat: H-1, H-3 jam, & H-1 jam</div>
           </div>
           <div class="edit-sheet-actions">
-            <button type="button" class="btn-secondary" id="btnCancelEdit">Batal</button>
-            <button type="button" class="btn-primary" id="btnSaveEdit">Simpan Perubahan</button>
+            <button type="button" class="btn-secondary" id="btnCancelEdit" data-i18n="btnCancel">Batal</button>
+            <button type="button" class="btn-primary" id="btnSaveEdit" data-i18n="btnSaveEdit">Simpan Perubahan</button>
           </div>
         </div>
       </div>
@@ -411,6 +419,7 @@
 
   </div>
 
+  <script src="i18n.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

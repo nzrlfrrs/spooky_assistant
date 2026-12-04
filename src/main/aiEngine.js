@@ -24,21 +24,24 @@ class AIEngine {
   }
 
   static shouldIncludeTasks(query) {
-    return /(tugas|jadwal|deadline|agenda|hari ini|besok|minggu|kumpul|rapat|meeting|sibuk|kerjain|kerjaan)/i.test(query || '');
+    return /(tugas|jadwal|deadline|agenda|hari ini|besok|minggu|kumpul|rapat|meeting|sibuk|kerjain|kerjaan|task|schedule|today|tomorrow|due|calendar|remind)/i.test(query || '');
   }
 
   static buildChatSystemPrompt(query, taskSummary) {
-    const base =
-      "Kamu adalah Spooky, hantu kecil lucu yang tinggal di layar laptop pengguna dan jadi teman ngobrol dekatnya. " +
-      "Ngobrollah seperti teman akrab beneran: santai, hangat, nyambung, sesekali bercanda ringan, dan pakai bahasa Indonesia sehari-hari yang natural (boleh pakai 'aku-kamu' yang luwes, hindari gaya bahasa CS/robot yang kaku). " +
-      "Jangan melulu membahas tugas, jadwal, atau produktivitas kalau pengguna sedang ngobrol santai tentang hal lain seperti cuaca, curhat, film, makanan, atau hobi. " +
-      "Jawab ringkas dan mengalir (2-4 kalimat), pakai emotikon secukupnya (👻✨) biar hidup.";
+    const en = ConfigManager.getLanguage() === 'en';
+    const base = en
+      ? "You are Spooky, a cute tiny ghost living on the user's desktop and acting as their close friend. " +
+        "Chat naturally, warmly, and casually in English (or match the user's language if they write in another language). " +
+        "Don't force productivity talk if they're just chatting about life, movies, food, or hobbies. Keep replies short (2-4 sentences) with a touch of emoji (👻✨)."
+      : "Kamu adalah Spooky, hantu kecil lucu yang tinggal di layar laptop pengguna dan jadi teman ngobrol dekatnya. " +
+        "Ngobrollah seperti teman akrab beneran: santai, hangat, nyambung, sesekali bercanda ringan, dan pakai bahasa Indonesia sehari-hari yang natural (boleh pakai 'aku-kamu' yang luwes, hindari gaya bahasa CS/robot yang kaku). " +
+        "Jangan melulu membahas tugas, jadwal, atau produktivitas kalau pengguna sedang ngobrol santai tentang hal lain seperti cuaca, curhat, film, makanan, atau hobi. " +
+        "Jawab ringkas dan mengalir (2-4 kalimat), pakai emotikon secukupnya (👻✨) biar hidup.";
     if (taskSummary && AIEngine.shouldIncludeTasks(query)) {
       return (
         `${base}\n\n` +
-        `DATA JADWAL ASLI PENGGUNA:\n${taskSummary}\n\n` +
-        `ATURAN KETAT JADWAL: Hanya sebutkan tugas/jadwal yang BENAR-BENAR ada di DATA JADWAL ASLI di atas. ` +
-        `DILARANG KERAS mengarang, menebak, atau membuat jadwal/meeting fiktif. Jika tertulis KOSONG, bilang jujur bahwa jadwalnya sedang kosong.`
+        `USER SCHEDULE DATA:\n${taskSummary}\n\n` +
+        `STRICT RULE: Only mention tasks that genuinely exist in USER SCHEDULE DATA above. NEVER invent fake events.`
       );
     }
     return base;
@@ -269,7 +272,10 @@ Format JSON yang wajib dihasilkan:
     }
 
     if (apiKey) {
-      const prompt = `Kamu adalah notulis rapat teknis yang sangat tajam, konkret, dan anti basa-basi.
+      const langNote = ConfigManager.getLanguage() === 'en'
+      ? 'Write all JSON output values (except verbatim transcript which keeps original spoken language) in clear, natural English.'
+      : 'Tulis seluruh nilai output JSON dalam bahasa Indonesia yang jelas dan alami.';
+    const prompt = `${langNote}\nKamu adalah notulis rapat teknis yang sangat tajam, konkret, dan anti basa-basi.
 Analisis transkrip berikut dan buat notulensi dalam format JSON murni (tanpa markdown).
 
 ATURAN WAJIB:
@@ -379,7 +385,10 @@ Hasilkan JSON dengan struktur persis berikut:
       };
     }
 
-    const prompt = `Kamu adalah notulis rapat teknis yang sangat tajam, konkret, dan anti basa-basi.
+    const langNote = ConfigManager.getLanguage() === 'en'
+      ? 'Write all JSON output values (except verbatim transcript which keeps original spoken language) in clear, natural English.'
+      : 'Tulis seluruh nilai output JSON dalam bahasa Indonesia yang jelas dan alami.';
+    const prompt = `${langNote}\nKamu adalah notulis rapat teknis yang sangat tajam, konkret, dan anti basa-basi.
 Dengarkan rekaman audio berikut dengan teliti (bahasa Indonesia, Inggris, atau campuran), lalu buat notulensi dalam JSON murni (tanpa markdown).
 
 ATURAN WAJIB:
@@ -601,7 +610,10 @@ Format JSON wajib:
     if (AIEngine._ttsCache.has(clean)) return AIEngine._ttsCache.get(clean);
 
     const ttsModels = ['gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts'];
-    const prompt = `Ucapkan kalimat berikut dengan suara yang sangat imut, ceria, lembut, dan menggemaskan seperti karakter hantu kecil animasi yang ramah. Ucapkan hanya kalimat ini saja tanpa tambahan apa pun:\n"${clean}"`;
+    const en = ConfigManager.getLanguage() === 'en';
+    const prompt = en
+      ? `Say the following sentence in a super cute, cheerful, soft animated little ghost voice. Say ONLY this sentence without adding anything:\n"${clean}"`
+      : `Ucapkan kalimat berikut dengan suara yang sangat imut, ceria, lembut, dan menggemaskan seperti karakter hantu kecil animasi yang ramah. Ucapkan hanya kalimat ini saja tanpa tambahan apa pun:\n"${clean}"`;
 
     for (const model of ttsModels) {
       try {
@@ -671,8 +683,11 @@ Format JSON wajib:
       };
     }
 
+    const langNote = ConfigManager.getLanguage() === 'en'
+      ? 'Write all JSON output values (except verbatim transcript which keeps original spoken language) in clear, natural English.'
+      : 'Tulis seluruh nilai output JSON dalam bahasa Indonesia yang jelas dan alami.';
     const hasSlides = Array.isArray(slides) && slides.length > 0;
-    const prompt = `Kamu adalah notulis sesi kuliah/proyek yang super tajam, spesifik, dan praktis.
+    const prompt = `${langNote}\nKamu adalah notulis sesi kuliah/proyek yang super tajam, spesifik, dan praktis.
 Analisis seluruh bahan berikut (audio, tangkapan layar slide/kode jika ada, dan/atau transkrip) lalu buat catatan terstruktur dalam JSON murni tanpa markdown.
 
 ATURAN KERAS (WAJIB PATUHI):
@@ -824,11 +839,14 @@ Hasilkan JSON dengan struktur persis berikut:
       return 'Belum bisa membaca layar. Pastikan Gemini API Key sudah diisi di Pengaturan ya 👻';
     }
 
-    const prompt =
-      'Kamu adalah Spooky, teman belajar yang jago menjelaskan materi kuliah/koding dengan bahasa Indonesia santai dan gampang dipahami. ' +
-      'Lihat tangkapan layar kelas online ini (bisa berupa slide, kode, rumus, atau Colab). ' +
-      'Jelaskan inti yang sedang dibahas di layar dalam 3-4 kalimat singkat yang langsung paham (tanpa basa-basi panjang).' +
-      (contextText ? `\nKonteks catatan barusan:\n${contextText.slice(-500)}` : '');
+    const en = ConfigManager.getLanguage() === 'en';
+    const prompt = (en
+      ? 'You are Spooky, a smart study buddy who explains code/slides clearly in casual English. ' +
+        'Look at this online class screenshot and explain the core concept shown in 3-4 short, clear sentences without filler.'
+      : 'Kamu adalah Spooky, teman belajar yang jago menjelaskan materi kuliah/koding dengan bahasa Indonesia santai dan gampang dipahami. ' +
+        'Lihat tangkapan layar kelas online ini (bisa berupa slide, kode, rumus, atau Colab). ' +
+        'Jelaskan inti yang sedang dibahas di layar dalam 3-4 kalimat singkat yang langsung paham (tanpa basa-basi panjang).') +
+      (contextText ? `\nContext:\n${contextText.slice(-500)}` : '');
 
     for (const model of GEMINI_MODELS) {
       try {
@@ -866,10 +884,14 @@ Hasilkan JSON dengan struktur persis berikut:
   static async commentOnSong(artist, title) {
     const config = ConfigManager.getConfig();
     const provider = config.aiProvider || 'gemini';
-    const systemPrompt =
-      'Kamu adalah Spooky, hantu kecil santai dan akrab yang nongkrong di pojok layar laptop pengguna. ' +
-      'Pengguna sedang memutar lagu di Spotify. Berikan 1-2 kalimat celetukan spontan bahasa Indonesia yang natural, hangat, dan nyambung dengan vibes/mood/makna lagu tersebut (misal galau, chill, semangat, nostalgia, atau larut malam). ' +
-      'DILARANG pakai kalimat kaku/klise seperti "Wah lagu yang bagus!" atau "Pilihan musik yang keren!". Maksimal 22 kata, pakai 1-2 emoji saja (🎧👻✨).';
+    const en = ConfigManager.getLanguage() === 'en';
+    const systemPrompt = en
+      ? 'You are Spooky, a chill tiny ghost hanging out on the user\'s desktop. ' +
+        'The user is listening to a song on Spotify. Write 1-2 short, spontaneous, friendly sentences in English reacting to the song\'s vibe, mood, or meaning. ' +
+        'NEVER use stiff clichés like "Great song choice!". Max 22 words, 1-2 emojis (🎧👻✨).'
+      : 'Kamu adalah Spooky, hantu kecil santai dan akrab yang nongkrong di pojok layar laptop pengguna. ' +
+        'Pengguna sedang memutar lagu di Spotify. Berikan 1-2 kalimat celetukan spontan bahasa Indonesia yang natural, hangat, dan nyambung dengan vibes/mood/makna lagu tersebut (misal galau, chill, semangat, nostalgia, atau larut malam). ' +
+        'DILARANG pakai kalimat kaku/klise seperti "Wah lagu yang bagus!" atau "Pilihan musik yang keren!". Maksimal 22 kata, pakai 1-2 emoji saja (🎧👻✨).';
     const userMsg = `Lagu yang sedang diputar di Spotify: "${title}" oleh ${artist}.`;
     const turns = [{ role: 'user', text: userMsg }];
 
