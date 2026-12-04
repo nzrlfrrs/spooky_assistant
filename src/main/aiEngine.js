@@ -863,6 +863,52 @@ Hasilkan JSON dengan struktur persis berikut:
     return 'Maaf, gagal membaca layar saat ini. Coba klik lagi sebentar ya 👻';
   }
 
+  static async commentOnSong(artist, title) {
+    const config = ConfigManager.getConfig();
+    const provider = config.aiProvider || 'gemini';
+    const systemPrompt =
+      'Kamu adalah Spooky, hantu kecil santai dan akrab yang nongkrong di pojok layar laptop pengguna. ' +
+      'Pengguna sedang memutar lagu di Spotify. Berikan 1-2 kalimat celetukan spontan bahasa Indonesia yang natural, hangat, dan nyambung dengan vibes/mood/makna lagu tersebut (misal galau, chill, semangat, nostalgia, atau larut malam). ' +
+      'DILARANG pakai kalimat kaku/klise seperti "Wah lagu yang bagus!" atau "Pilihan musik yang keren!". Maksimal 22 kata, pakai 1-2 emoji saja (🎧👻✨).';
+    const userMsg = `Lagu yang sedang diputar di Spotify: "${title}" oleh ${artist}.`;
+    const turns = [{ role: 'user', text: userMsg }];
+
+    if (provider === 'groq' && config.groqApiKey && config.groqApiKey.trim()) {
+      try {
+        const res = await AIEngine.callOpenAICompatible(
+          'https://api.groq.com/openai/v1/chat/completions',
+          config.groqApiKey.trim(),
+          config.groqModel || 'llama-3.3-70b-versatile',
+          systemPrompt,
+          turns
+        );
+        if (res) return res;
+      } catch {}
+    }
+
+    if (provider === 'openrouter' && config.openrouterApiKey && config.openrouterApiKey.trim()) {
+      try {
+        const res = await AIEngine.callOpenAICompatible(
+          'https://openrouter.ai/api/v1/chat/completions',
+          config.openrouterApiKey.trim(),
+          config.openrouterModel || 'meta-llama/llama-3.3-70b-instruct:free',
+          systemPrompt,
+          turns,
+          { 'HTTP-Referer': 'https://spooky-assistant.local', 'X-Title': 'Spooky Assistant' }
+        );
+        if (res) return res;
+      } catch {}
+    }
+
+    const apiKey = config.geminiApiKey ? config.geminiApiKey.trim() : '';
+    if (apiKey) {
+      const res = await AIEngine.callGeminiText(apiKey, systemPrompt, turns);
+      if (res) return res;
+    }
+
+    return null;
+  }
+
   static localSmartResponse(query) {
     const q = query.toLowerCase();
     if (q.includes('jadwal') || q.includes('tugas')) {
