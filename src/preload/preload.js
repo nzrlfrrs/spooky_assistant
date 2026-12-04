@@ -4,7 +4,7 @@ contextBridge.exposeInMainWorld('ghostAPI', {
   // Window & Movement
   getWindowPos: () => ipcRenderer.invoke('get-window-pos'),
   setWindowPos: (pos) => ipcRenderer.send('set-window-pos', pos),
-  snapToNearestEdge: () => ipcRenderer.invoke('snap-to-nearest-edge'),
+  snapToNearestEdge: (isDockedLeft = false) => ipcRenderer.invoke('snap-to-nearest-edge', !!isDockedLeft),
   setWindowMode: (mode) => ipcRenderer.send('set-window-mode', mode),
   onCursorPos: (callback) => {
     const sub = (event, pt) => callback(pt);
