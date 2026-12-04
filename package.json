@@ -1,6 +1,6 @@
 {
   "name": "spooky-assistant",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Dynamic Mini Ghost AI Assistant, Smart Daily Task Scheduler, Live Meeting Notetaker & Hands-Free Voice Butler",
   "main": "src/main/main.js",
   "scripts": {

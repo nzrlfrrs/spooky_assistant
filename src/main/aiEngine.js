@@ -213,7 +213,8 @@ Format JSON yang wajib dihasilkan:
           const res = await fetch(url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body)
+            body: JSON.stringify(body),
+            signal: AbortSignal.timeout(12000)
           });
 
           if (res.ok) {
@@ -309,7 +310,8 @@ Hasilkan JSON dengan struktur persis berikut:
           const res = await fetch(url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body)
+            body: JSON.stringify(body),
+            signal: AbortSignal.timeout(30000)
           });
 
           if (res.ok) {
