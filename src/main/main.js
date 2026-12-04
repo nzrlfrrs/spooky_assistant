@@ -100,7 +100,7 @@ function createWindow() {
       if (!taskManager) return;
       const emitted = taskManager.checkDeadlines();
       if (!emitted) taskManager.emitDailyBriefing();
-    }, 9000);
+    }, 13000);
   });
 
   // Initialize Jarvis Hands-Free Wake Word Listener ("Spooky")

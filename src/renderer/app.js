@@ -333,6 +333,7 @@ function playReminderSound() {
 // Suara bicara Spooky (Neural Cute Indonesian TTS via Gemini, fallback browser TTS)
 let activeVoiceCtx = null;
 let activeHtmlAudio = null;
+let voiceQueue = Promise.resolve();
 
 function stopActiveVoice() {
   if (activeVoiceCtx) {
@@ -349,52 +350,71 @@ function stopActiveVoice() {
 }
 
 function playPcmAudio(base64, mimeType = 'audio/l16; rate=24000') {
-  try {
-    stopActiveVoice();
-    if (/mpeg|mp3|ogg|wav/i.test(String(mimeType))) {
-      const audio = new Audio(`data:${mimeType};base64,${base64}`);
-      activeHtmlAudio = audio;
-      audio.onended = () => {
-        if (activeHtmlAudio === audio) activeHtmlAudio = null;
-      };
-      audio.play().catch(() => {});
-      return true;
-    }
-    const rateMatch = String(mimeType).match(/rate=(\d+)/i);
-    const sampleRate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
-
-    const bin = atob(base64);
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-
-    const view = new DataView(bytes.buffer);
-    const samples = Math.floor(bytes.byteLength / 2);
-    const float32 = new Float32Array(samples);
-    for (let i = 0; i < samples; i++) {
-      float32[i] = view.getInt16(i * 2, true) / 32768;
-    }
-
-    const AC = window.AudioContext || window.webkitAudioContext;
-    const ctx = new AC();
-    activeVoiceCtx = ctx;
-    const buffer = ctx.createBuffer(1, samples, sampleRate);
-    buffer.getChannelData(0).set(float32);
-
-    const src = ctx.createBufferSource();
-    src.buffer = buffer;
-    src.playbackRate.value = 1.06; // Sentuhan sedikit lebih imut & ceria
-    src.connect(ctx.destination);
-    src.onended = () => {
-      if (activeVoiceCtx === ctx) {
-        ctx.close().catch(() => {});
-        activeVoiceCtx = null;
+  return new Promise((resolve) => {
+    try {
+      stopActiveVoice();
+      if (/mpeg|mp3|ogg|wav/i.test(String(mimeType))) {
+        const audio = new Audio(`data:${mimeType};base64,${base64}`);
+        activeHtmlAudio = audio;
+        let done = false;
+        const finish = (ok) => {
+          if (done) return;
+          done = true;
+          clearTimeout(guard);
+          if (activeHtmlAudio === audio) activeHtmlAudio = null;
+          resolve(ok);
+        };
+        const guard = setTimeout(() => finish(true), 20000);
+        audio.onended = () => finish(true);
+        audio.onerror = () => finish(false);
+        audio.play().catch(() => finish(false));
+        return;
       }
-    };
-    src.start();
-    return true;
-  } catch {
-    return false;
-  }
+
+      const rateMatch = String(mimeType).match(/rate=(\d+)/i);
+      const sampleRate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
+
+      const bin = atob(base64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+
+      const view = new DataView(bytes.buffer);
+      const samples = Math.floor(bytes.byteLength / 2);
+      const float32 = new Float32Array(samples);
+      for (let i = 0; i < samples; i++) {
+        float32[i] = view.getInt16(i * 2, true) / 32768;
+      }
+
+      const AC = window.AudioContext || window.webkitAudioContext;
+      const ctx = new AC();
+      activeVoiceCtx = ctx;
+      const buffer = ctx.createBuffer(1, samples, sampleRate);
+      buffer.getChannelData(0).set(float32);
+
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.playbackRate.value = 1.06;
+      src.connect(ctx.destination);
+
+      let done = false;
+      const finish = (ok) => {
+        if (done) return;
+        done = true;
+        clearTimeout(guard);
+        if (activeVoiceCtx === ctx) {
+          ctx.close().catch(() => {});
+          activeVoiceCtx = null;
+        }
+        resolve(ok);
+      };
+      const estMs = Math.ceil((samples / sampleRate / 1.06) * 1000) + 2500;
+      const guard = setTimeout(() => finish(true), Math.max(4000, estMs));
+      src.onended = () => finish(true);
+      src.start();
+    } catch {
+      resolve(false);
+    }
+  });
 }
 
 async function speakText(text, preloadedAudio = null, onStart = null) {
@@ -411,27 +431,29 @@ async function speakText(text, preloadedAudio = null, onStart = null) {
     return;
   }
 
-  // 1. Jika audio TTS sudah disiapkan dari backend, putar instan bersamaan dengan teks!
-  if (preloadedAudio && preloadedAudio.data) {
-    if (onStart) onStart();
-    playSynthSeq([{ f: 680, fEnd: 1020, at: 0, dur: 0.06, type: 'sine', v: 0.025 }]);
-    if (playPcmAudio(preloadedAudio.data, preloadedAudio.mimeType)) return;
+  let audio = preloadedAudio && preloadedAudio.data ? preloadedAudio : null;
+  if (!audio && api.synthesizeTTS) {
+    try {
+      const res = await api.synthesizeTTS(clean);
+      if (res && res.data) audio = res;
+    } catch {}
   }
 
-  // 2. Jika belum preloaded, ambil audio dulu baru tampilkan teks & putar bersamaan
-  try {
-    if (api.synthesizeTTS) {
-      const audio = await api.synthesizeTTS(clean);
-      if (audio && audio.data) {
-        if (onStart) onStart();
-        playSynthSeq([{ f: 680, fEnd: 1020, at: 0, dur: 0.06, type: 'sine', v: 0.025 }]);
-        if (playPcmAudio(audio.data, audio.mimeType)) return;
-      }
+  const run = async () => {
+    if (isRecording) return;
+    if (onStart) onStart();
+    if (audio && audio.data) {
+      playSynthSeq([{ f: 680, fEnd: 1020, at: 0, dur: 0.06, type: 'sine', v: 0.025 }]);
+      await playPcmAudio(audio.data, audio.mimeType);
+      await new Promise((r) => setTimeout(r, 650));
+    } else {
+      playSynthSeq([{ f: 660, fEnd: 940, at: 0, dur: 0.07, type: 'sine', v: 0.028 }]);
+      await new Promise((r) => setTimeout(r, 1500));
     }
-  } catch {}
+  };
 
-  if (onStart) onStart();
-  playSynthSeq([{ f: 660, fEnd: 940, at: 0, dur: 0.07, type: 'sine', v: 0.028 }]);
+  voiceQueue = voiceQueue.then(run, run);
+  return voiceQueue;
 }
 
 // ---------- Selebrasi 3D volumetrik (muter 360° kayak gelas tanpa gepeng) ----------
@@ -963,7 +985,7 @@ api.onTaskReminder((r) => {
 
 api.onSpotifyComment((data) => {
   if (!data || !data.text || isRecording || mode !== 'compact') return;
-  showBubble(data.text, '🎧 SPOTIFY', 8500);
+  showSpokenBubble(data.text, '🎧 SPOTIFY', 8500);
 });
 
 // ========================================================
