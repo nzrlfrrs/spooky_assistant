@@ -69,9 +69,20 @@ function timeUsedPct(t) {
 }
 
 // ---------- Click-through window transparan ----------
-function setIdlePeek(active) {
-  isIdlePeeking = !!active;
-  ghostDragArea.classList.toggle('idle-peek', isIdlePeeking);
+async function setIdlePeek(active) {
+  if (!active) {
+    isIdlePeeking = false;
+    ghostDragArea.classList.remove('idle-peek');
+    return;
+  }
+  if (mode !== 'compact' || isMouseDown || isDragging) return;
+  try {
+    const res = await api.snapToNearestEdge();
+    if (mode !== 'compact' || isMouseDown || isDragging || floatingBubble.style.display !== 'none') return;
+    $('appContainer').classList.toggle('dock-left', res?.side === 'left');
+  } catch {}
+  isIdlePeeking = true;
+  ghostDragArea.classList.add('idle-peek');
 }
 
 function scheduleIdlePeek() {
@@ -201,10 +212,20 @@ function trackEyes(e) {
     const cx = r.left + r.width / 2;
     const cy = r.top + r.height / 2;
     const ang = Math.atan2(e.clientY - cy, e.clientX - cx);
-    const dist = Math.min(3, Math.hypot(e.clientX - cx, e.clientY - cy) / 40);
+    const dist = Math.min(4.5, Math.hypot(e.clientX - cx, e.clientY - cy) / 36);
     eye.style.transform = `translate(${Math.cos(ang) * dist}px, ${Math.sin(ang) * dist}px)`;
   });
 }
+
+api.onCursorPos((pt) => {
+  if (!isIdlePeeking && mode === 'compact') {
+    trackEyes({ clientX: pt.x, clientY: pt.y });
+  }
+});
+
+api.onDockSide((side) => {
+  $('appContainer').classList.toggle('dock-left', side === 'left');
+});
 setInterval(() => {
   ghostMascot.classList.add('blinking');
   setTimeout(() => ghostMascot.classList.remove('blinking'), 160);
