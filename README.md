@@ -5,23 +5,24 @@ A lightweight Windows desktop companion built with Electron. Spooky sits on your
 ## Features
 
 - **Desktop Widget & Panel**
-  - Transparent, always-on-top floating ghost with eye tracking, idle animation, and a 3D spin celebration when you check off a task.
-  - Click the ghost to expand the planner drawer; drag it anywhere on screen.
+  - Transparent, always-on-top floating ghost with eye tracking, idle edge-peek mode (slides flush to the right screen edge after 10s idle), and a 3D spin celebration when you check off a task.
+  - Click the ghost to expand the planner drawer, drag it anywhere, right-click for quick actions, or toggle visibility anytime with `Ctrl+Shift+H`.
   - Optional Windows auto-start on login (no terminal window).
 
 - **Daily Task & Schedule Manager**
-  - Full CRUD for tasks with priority levels, live deadline countdowns, and a 7-day strip plus custom date picker.
+  - Full CRUD for tasks with priority levels, detail descriptions, live deadline countdowns, and a scrollable 7-day strip plus custom date picker.
   - Natural-language task input (e.g. `"Submit report Nov 30 at 2 PM"`) parsed into date, time, and priority.
-  - Deadline reminders 30 minutes before due time.
+  - Smart deadline reminders: batches simultaneous deadlines, catches missed tasks from the last 24 hours on startup, and gives a daily H-0/H-1 schedule briefing.
 
 - **Google Calendar Sync**
-  - Pull upcoming events from Google Calendar using your private `.ics` feed URL (auto-syncs on startup or via manual refresh).
+  - Pull upcoming events and descriptions from Google Calendar using your private `.ics` feed URL (auto-syncs on startup or via manual refresh).
   - One-click export of any local task to Google Calendar.
 
-- **Meeting Notetaker (MoM)**
-  - Records from your microphone (offline meetings) or mixed system audio + mic (Zoom, Google Meet, Discord) with a live waveform visualizer.
-  - Generates structured Minutes of Meeting: summary, key points, action items (1-click add to tasks), and follow-up suggestions.
-  - Automatically saves each session (including full transcript) as a `.md` file in `notulensi/`.
+- **Meeting Notetaker (MoM) & Online Class Mode**
+  - Switch between **Meeting Mode (MoM)** and **Online Class Mode** inside the Session tab.
+  - Records from your microphone (offline sessions) or mixed system audio + mic (Zoom, Google Meet, Discord) with a live waveform visualizer and automatic 30-minute chunking for multi-hour classes.
+  - **Online Class Mode**: capture up to 15 screen slides/code snapshots, ask Spooky to explain what is currently on screen, generate structured study notes with interactive review quizzes, and auto-save to `catatan_kelas/`.
+  - **Meeting Mode**: generates concrete, verbatim-backed Minutes of Meeting with individual revision/action checklists (1-click add to tasks) and auto-saves `.md` files to `notulensi/`.
 
 - **Multi-Provider Chat & Hands-Free Voice Commands**
   - Switch between **Gemini**, **Groq** (Llama 3.3 70B), and **OpenRouter** in Settings.
@@ -73,7 +74,7 @@ Copy `config.example.json` to `config.json` (or configure directly inside the ap
 - **Groq / OpenRouter API Key** *(optional)* — faster or alternative models for chat.
 - **Google Calendar iCal URL** *(optional)* — found in Google Calendar under *Settings → Integrate calendar → Secret address in iCal format*.
 
-Local files (`config.json`, `tasks.json`, and `notulensi/`) are gitignored and stay strictly on your machine.
+Local files (`config.json`, `tasks.json`, `notulensi/`, and `catatan_kelas/`) are gitignored and stay strictly on your machine.
 
 ## License
 
