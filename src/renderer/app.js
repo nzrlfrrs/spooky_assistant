@@ -881,6 +881,7 @@ function updateChip() {
   const left = tasks.filter((t) => t.date === today && !t.completed).length;
   const overdue = tasks.some((t) => !t.completed && dueDate(t) < new Date());
   chipStatusText.textContent = overdue ? 'Ada tugas telat!' : left ? `${left} tugas hari ini` : 'Hari ini santai';
+  ghostMascot.classList.toggle('dizzy', overdue);
 }
 
 // Tambah tugas dengan bahasa natural
