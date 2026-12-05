@@ -120,6 +120,7 @@ function createWindow() {
   spotifyWatcher.on('comment-trigger', async (track) => {
     if (!mainWindow || mainWindow.isDestroyed() || !mainWindow.isVisible()) return;
     if (currentWindowMode !== 'compact') return;
+    if (!ConfigManager.getConfig().spotifyEnabled) return;
     try {
       const text = await AIEngine.commentOnSong(track.artist, track.title);
       if (text && mainWindow && !mainWindow.isDestroyed() && currentWindowMode === 'compact') {
@@ -127,7 +128,9 @@ function createWindow() {
       }
     } catch {}
   });
-  spotifyWatcher.start();
+  if (cfg.spotifyEnabled) {
+    spotifyWatcher.start();
+  }
 
   // Tray setup
   try {
@@ -498,6 +501,10 @@ ipcMain.handle('config-save', (event, newConfig) => {
     if (jarvis) {
       if (saved.config.jarvisHandsFree !== false) jarvis.startWakeListener();
       else jarvis.stopWakeListener();
+    }
+    if (spotifyWatcher) {
+      if (saved.config.spotifyEnabled) spotifyWatcher.start();
+      else spotifyWatcher.stop();
     }
     applyAutoStart(!!saved.config.autoStart);
     updateTrayMenu();
