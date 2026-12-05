@@ -13,6 +13,7 @@ const DEFAULT_CONFIG = {
   openrouterModel: 'meta-llama/llama-3.3-70b-instruct:free',
   soundEnabled: true,
   ttsEnabled: true,
+  spotifyTtsEnabled: false,
   jarvisHandsFree: true,
   autoStart: false,
   gcalIcsUrl: '',
