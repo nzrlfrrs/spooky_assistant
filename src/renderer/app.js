@@ -240,9 +240,11 @@ function ghostHappy() {
 // ---------- Sistem Suara Imut (Efek Suara Hantu Lucu + TTS Cute) ----------
 let soundEnabled = true;
 let ttsEnabled = true;
+let spotifyTtsEnabled = false;
 api.getConfig().then((cfg) => {
   soundEnabled = cfg.soundEnabled !== false;
   ttsEnabled = cfg.ttsEnabled !== false;
+  spotifyTtsEnabled = !!cfg.spotifyTtsEnabled;
 }).catch(() => {});
 
 function playSynthSeq(steps, vol = 0.055) {
@@ -985,7 +987,8 @@ api.onTaskReminder((r) => {
 
 api.onSpotifyComment((data) => {
   if (!data || !data.text || isRecording || mode !== 'compact') return;
-  showSpokenBubble(data.text, '🎧 SPOTIFY', 8500);
+  if (spotifyTtsEnabled) showSpokenBubble(data.text, '🎧 SPOTIFY', 8500);
+  else showBubble(data.text, '🎧 SPOTIFY', 8500);
 });
 
 // ========================================================
@@ -1973,6 +1976,7 @@ async function loadSettings() {
   $('cfgGcalUrl').value = cfg.gcalIcsUrl || '';
   $('cfgJarvisToggle').checked = cfg.jarvisHandsFree !== false;
   $('cfgTtsToggle').checked = cfg.ttsEnabled !== false;
+  $('cfgSpotifyTtsToggle').checked = !!cfg.spotifyTtsEnabled;
   $('cfgSoundToggle').checked = cfg.soundEnabled !== false;
   $('cfgAutoStartToggle').checked = !!cfg.autoStart;
   $('btnHeroSyncGcal').style.display = cfg.gcalIcsUrl ? 'flex' : 'none';
@@ -1984,6 +1988,7 @@ $('btnSaveConfig').addEventListener('click', async () => {
   const cfg = await api.getConfig();
   soundEnabled = $('cfgSoundToggle').checked;
   ttsEnabled = $('cfgTtsToggle').checked;
+  spotifyTtsEnabled = $('cfgSpotifyTtsToggle').checked;
   const gcalUrl = $('cfgGcalUrl').value.trim();
   await api.saveConfig({
     ...cfg,
@@ -1997,6 +2002,7 @@ $('btnSaveConfig').addEventListener('click', async () => {
     gcalIcsUrl: gcalUrl,
     jarvisHandsFree: $('cfgJarvisToggle').checked,
     ttsEnabled,
+    spotifyTtsEnabled,
     soundEnabled,
     autoStart: $('cfgAutoStartToggle').checked
   });
